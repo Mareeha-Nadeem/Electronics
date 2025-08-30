@@ -6,7 +6,7 @@ export class Subcategory {
   @PrimaryGeneratedColumn({ name: 'subcategory_id' })
   id: number;
 
-  @Column({ name: 'subcategory_name', type: 'varchar', nullable: true })
+  @Column({ name: 'subcategory_name', type: 'varchar' ,nullable: false})
   name: string;
 
   @ManyToOne(() => Category)
