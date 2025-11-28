@@ -2,7 +2,7 @@ import Breadcrumb from "@/components/Common/Breadcrumb";
 import Link from "next/link";
 import React, { use } from "react";
 
-import { login, signup } from '../actions'
+import { login,  } from '../actions'
 const Signin = () => {
   return (
     <>

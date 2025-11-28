@@ -17,10 +17,10 @@ export async function login(formData: FormData) {
 
   const { error } = await supabase.auth.signInWithPassword(data)
 
-  if (error) {
-    console.log(error)
-    redirect('/error')
-  }
+ if (error) {
+  redirect(`/error?msg=${encodeURIComponent(error.message)}`)
+}
+
 
   revalidatePath('/', 'layout')
   redirect('/')
@@ -35,11 +35,17 @@ export async function signup(formData: FormData) {
     email: formData.get('email') as string,
     password: formData.get('password') as string,
   }
+if (formData.get('password') !== formData.get('confirmPassword')) {
+  alert("Passwords do not match")
+  return
+}
 
   const { error } = await supabase.auth.signUp(data)
 
   if (error) {
+    console.log(error)
     redirect('/error')
+    
   }
 
   revalidatePath('/', 'layout')
