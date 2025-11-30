@@ -8,10 +8,13 @@ const Error = () => {
   const msg = params.get("msg")
 
   return (
-    <div>
-      <h1>Error</h1>
-      <p>{msg || "Unknown error"}</p>
-    </div>
+ <div className="pt-44 pt-12">
+  <h1 className="text-2xl font-bold">Error</h1>
+  <p>{msg || "Unknown error"}</p>
+</div>
+
+
+
   )
 }
 
