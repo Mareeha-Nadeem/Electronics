@@ -2,25 +2,26 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-
 import { createClient } from '../../utils/supabase/server'
 
 export async function login(formData: FormData) {
   const supabase = await createClient()
 
-  // type-casting here for convenience
-  // in practice, you should validate your inputs
-  const data = {
-    email: formData.get('email') as string,
-    password: formData.get('password') as string,
+  const email = formData.get('email')
+  const password = formData.get('password')
+
+  if (!email || !password) {
+    redirect('/error?msg=Missing credentials')
   }
 
-  const { error } = await supabase.auth.signInWithPassword(data)
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.toString(),
+    password: password.toString(),
+  })
 
- if (error) {
-  redirect(`/error?msg=${encodeURIComponent(error.message)}`)
-}
-
+  if (error) {
+    redirect(`/error?msg=${encodeURIComponent(error.message)}`)
+  }
 
   revalidatePath('/', 'layout')
   redirect('/')
@@ -29,25 +30,27 @@ export async function login(formData: FormData) {
 export async function signup(formData: FormData) {
   const supabase = await createClient()
 
-  // type-casting here for convenience
-  // in practice, you should validate your inputs
-  const data = {
-    email: formData.get('email') as string,
-    password: formData.get('password') as string,
-  }
-if (formData.get('password') !== formData.get('confirmPassword')) {
-  alert("Passwords do not match")
-  return
-}
+  const email = formData.get('email')
+  const password = formData.get('password')
+  const confirm = formData.get('confirmPassword')
 
-  const { error } = await supabase.auth.signUp(data)
+  if (!email || !password || !confirm) {
+    redirect('/error?msg=Missing fields')
+  }
+
+  if (password.toString() !== confirm.toString()) {
+    redirect('/error?msg=Password mismatch')
+  }
+
+  const { error } = await supabase.auth.signUp({
+    email: email.toString(),
+    password: password.toString(),
+  })
 
   if (error) {
-    console.log(error)
-    redirect('/error')
-    
+    redirect(`/error?msg=${encodeURIComponent(error.message)}`)
   }
 
   revalidatePath('/', 'layout')
-  redirect('/')
+  redirect('/signin')
 }
