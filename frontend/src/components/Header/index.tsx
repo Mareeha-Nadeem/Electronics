@@ -10,13 +10,15 @@ import { selectTotalPrice } from "@/redux/features/cart-slice";
 import { useCartModalContext } from "@/app/context/CartSidebarModalContext";
 import Image from "next/image";
 import { createClient } from "@/utils/supabase/client"; // client version
-
+import { getCategories } from "@/utils/actions";
 const Header = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
   const [user, setUser] = useState(null); // state for Supabase user
-
+  const [options, setOptions] = useState([
+  { label: "All Categories", value: "0" }
+]);
   const { openCartModal } = useCartModalContext();
   const product = useAppSelector((state) => state.cartReducer.items);
   const totalPrice = useSelector(selectTotalPrice);
@@ -27,6 +29,18 @@ const Header = () => {
       const { data: { session } } = await supabase.auth.getSession();
       setUser(session?.user ?? null);
     };
+      const fetchCategories = async () => {
+    const categories = await getCategories();
+    const categoryOptions = categories.map((category) => ({
+      label: category.name,
+      value: category.id.toString()
+    }));
+    setOptions([
+      { label: "All Categories", value: "0" },
+      ...categoryOptions
+    ]);
+  };
+    fetchCategories();
     fetchSession();
 
     window.addEventListener("scroll", () => {
@@ -39,16 +53,7 @@ const Header = () => {
     openCartModal();
   };
 
-  const options = [
-    { label: "All Categories", value: "0" },
-    { label: "Desktop", value: "1" },
-    { label: "Laptop", value: "2" },
-    { label: "Monitor", value: "3" },
-    { label: "Phone", value: "4" },
-    { label: "Watch", value: "5" },
-    { label: "Mouse", value: "6" },
-    { label: "Tablet", value: "7" },
-  ];
+  
 
   return (
     <header

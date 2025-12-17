@@ -7,3 +7,16 @@ export async function logout() {
   await supabase.auth.signOut()
   window.location.href = '/signin'
 }
+export async function getCategories() {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('Category')  
+    .select('id, name')
+
+  if (error) {
+    console.error('Error fetching categories:', error)
+    return []
+  }
+
+  return data
+}

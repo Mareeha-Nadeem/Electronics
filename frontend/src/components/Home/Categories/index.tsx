@@ -1,16 +1,20 @@
 "use client";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { useCallback, useRef, useEffect } from "react";
-import data from "./categoryData";
+import { getCategories } from "@/utils/actions";
+
 import Image from "next/image";
 
 // Import Swiper styles
 import "swiper/css/navigation";
 import "swiper/css";
 import SingleItem from "./SingleItem";
+import { useState } from "react";
 
 const Categories = () => {
   const sliderRef = useRef(null);
+  const [data, setData] = useState([]);
+
 
   const handlePrev = useCallback(() => {
     if (!sliderRef.current) return;
@@ -22,11 +26,25 @@ const Categories = () => {
     sliderRef.current.swiper.slideNext();
   }, []);
 
+  
   useEffect(() => {
-    if (sliderRef.current) {
-      sliderRef.current.swiper.init();
-    }
-  }, []);
+  async function loadCategories() {
+    const categories = await getCategories();
+
+    // UI ke format me convert
+    const formatted = categories.map((cat, i) => ({
+      id: cat.id,
+      title: cat.name,
+      img: `/images/categories/categories-0${(i % 6) + 1}.png`,
+    }));
+
+    setData(formatted);
+  }
+
+  loadCategories();
+}, []);
+
+
 
   return (
     <section className="overflow-hidden pt-17.5">
@@ -134,8 +152,9 @@ const Categories = () => {
               },
             }}
           >
-            {data.map((item, key) => (
-              <SwiperSlide key={key}>
+            {data.map(item => (
+              <SwiperSlide key={item.id}>
+
                 <SingleItem item={item} />
               </SwiperSlide>
             ))}
