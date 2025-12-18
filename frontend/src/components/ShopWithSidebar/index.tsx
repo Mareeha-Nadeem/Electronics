@@ -10,12 +10,12 @@ import PriceDropdown from "./PriceDropdown";
 import shopData from "../Shop/shopData";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
-
+import { getCategories } from "@/utils/actions";
 const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
-
+  const [categories, setCategories] = useState([]);
   const handleStickyMenu = () => {
     if (window.scrollY >= 80) {
       setStickyMenu(true);
@@ -30,38 +30,7 @@ const ShopWithSidebar = () => {
     { label: "Old Products", value: "2" },
   ];
 
-  const categories = [
-    {
-      name: "Desktop",
-      products: 10,
-      isRefined: true,
-    },
-    {
-      name: "Laptop",
-      products: 12,
-      isRefined: false,
-    },
-    {
-      name: "Monitor",
-      products: 30,
-      isRefined: false,
-    },
-    {
-      name: "UPS",
-      products: 23,
-      isRefined: false,
-    },
-    {
-      name: "Phone",
-      products: 10,
-      isRefined: false,
-    },
-    {
-      name: "Watch",
-      products: 13,
-      isRefined: false,
-    },
-  ];
+  
 
   const genders = [
     {
@@ -91,7 +60,21 @@ const ShopWithSidebar = () => {
     if (productSidebar) {
       document.addEventListener("mousedown", handleClickOutside);
     }
+    
+     async function loadCategories() {
+      const data = await getCategories();
 
+      // dropdown ke expected format me lao
+      const formatted = data.map(cat => ({
+        id: cat.id,
+        name: cat.name,
+        products: 0, // jab tak real count nahi
+      }));
+
+      setCategories(formatted);
+    }
+
+    loadCategories();
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
