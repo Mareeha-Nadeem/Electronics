@@ -20,3 +20,18 @@ export async function getCategories() {
 
   return data
 }
+export async function getSubcategories(categoryId: number) {
+  const supabase = createClient()
+
+  const { data, error } = await supabase
+    .from('Subcategory')
+    .select('id, name')
+    .eq('categoryid', categoryId)
+
+  if (error) {
+    console.error('Error fetching subcategories:', error)
+    return []
+  }
+
+  return data
+}
