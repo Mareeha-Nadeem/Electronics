@@ -23,19 +23,7 @@ export async function getCategories() {
   return data
 }
 
-/* ---------- SUBCATEGORY ---------- */
-export async function getSubcategories() {
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('Subcategory')
-    .select('id, name, category_id')
 
-  if (error) {
-    console.error('Error fetching subcategories:', error)
-    return []
-  }
-  return data
-}
 
 /* ---------- PRODUCTS ---------- */
 export async function getProducts() {
@@ -115,6 +103,7 @@ export async function getCart(userId: string) {
   return data
 }
 
+
 /* ---------- USERS ---------- */
 export async function getUsers() {
   const supabase = createClient()
@@ -162,3 +151,20 @@ export async function getUserSessions(userId?: string) {
   }
   return data
 }
+
+export async function getSubcategories(categoryId: number) {
+  const supabase = createClient()
+
+  const { data, error } = await supabase
+    .from('Subcategory')
+    .select('id, name')
+    .eq('categoryid', categoryId)
+
+  if (error) {
+    console.error('Error fetching subcategories:', error)
+    return []
+  }
+
+  return data
+}
+
