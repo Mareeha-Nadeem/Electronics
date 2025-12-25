@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import Breadcrumb from "../Common/Breadcrumb";
 import CustomSelect from "./CustomSelect";
 import CategoryDropdown from "./CategoryDropdown";
-import GenderDropdown from "./GenderDropdown";
+
 import PriceDropdown from "./PriceDropdown";
 import shopData from "../Shop/shopData";
 import SingleGridItem from "../Shop/SingleGridItem";
@@ -33,20 +33,6 @@ const [subcategories, setSubcategories] = useState([])
 
   
 
-  const genders = [
-    {
-      name: "Men",
-      products: 10,
-    },
-    {
-      name: "Women",
-      products: 23,
-    },
-    {
-      name: "Unisex",
-      products: 8,
-    },
-  ];
 useEffect(() => {
   async function loadCategories() {
     const data = await getCategories();
@@ -166,9 +152,6 @@ useEffect(() => {
 )}
 
 
-
-                  {/* <!-- gender box --> */}
-                  <GenderDropdown genders={genders} />
 
                   {/* // <!-- price range box --> */}
                   <PriceDropdown />
