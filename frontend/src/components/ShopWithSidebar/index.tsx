@@ -5,17 +5,28 @@ import CustomSelect from "./CustomSelect";
 import CategoryDropdown from "./CategoryDropdown";
 
 import PriceDropdown from "./PriceDropdown";
-import shopData from "../Shop/shopData";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
-import { getCategories,getSubcategories } from "@/utils/actions";
+import { getCategories, getSubcategories, getProducts } from "@/utils/actions";
 const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
   const [categories, setCategories] = useState([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
-const [subcategories, setSubcategories] = useState([])
+  const [subcategories, setSubcategories] = useState([])
+  const [products, setProducts] = useState([])
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<number | null>(null)
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 200000 })
+  const resetFilters = async () => {
+    setSelectedCategoryId(null);
+    setSelectedSubcategoryId(null);
+    setPriceRange({ min: 0, max: 200000 });
+
+    // reload all products immediately
+    const data = await getProducts();
+    setProducts(data);
+  };
 
   const handleStickyMenu = () => {
     if (window.scrollY >= 80) {
@@ -31,44 +42,84 @@ const [subcategories, setSubcategories] = useState([])
     { label: "Old Products", value: "2" },
   ];
 
-  
 
-useEffect(() => {
-  async function loadCategories() {
-    const data = await getCategories();
-    setCategories(
-      data.map(cat => ({
-        id: cat.id,
-        name: cat.name,
-        products: 0,
-      }))
-    );
-  }
 
-  loadCategories();
-}, []);
-useEffect(() => {
-  console.log("selectedCategoryId changed:", selectedCategoryId);
-}, [selectedCategoryId]);
+  // Initial load logic moved to SSR
 
-useEffect(() => {
-  console.log("subcategories updated:", subcategories);
-}, [subcategories]);
+  useEffect(() => {
+    async function loadCategories() {
+      const data = await getCategories();
+      setCategories(
+        data.map(cat => ({
+          id: cat.id,
+          name: cat.name,
+          products: 0,
+        }))
+      );
+    }
 
-useEffect(() => {
-  if (!selectedCategoryId) {
-    setSubcategories([]);
-    return;
-  }
+    loadCategories();
+  }, []);
 
-  async function loadSubcategories() {
-    const data = await getSubcategories(selectedCategoryId);
-    setSubcategories(data.map(sub => ({ id: sub.id, name: sub.name, products: 0 })));
-  }
+  useEffect(() => {
+    console.log("selectedCategoryId changed:", selectedCategoryId);
+  }, [selectedCategoryId]);
 
-  loadSubcategories();
-}, [selectedCategoryId]);
+  useEffect(() => {
+    console.log("subcategories updated:", subcategories);
+  }, [subcategories]);
 
+  useEffect(() => {
+    if (!selectedCategoryId) {
+      setSubcategories([]);
+      return;
+    }
+
+    async function loadSubcategories() {
+      const data = await getSubcategories(selectedCategoryId);
+      setSubcategories(data.map(sub => ({ id: sub.id, name: sub.name, products: 0 })));
+    }
+
+    loadSubcategories();
+  }, [selectedCategoryId]);
+
+
+
+  // Initial product load moved to SSR
+
+  useEffect(() => {
+    async function loadAllProducts() {
+      const data = await getProducts();
+      setProducts(data);
+    }
+
+    loadAllProducts()
+  }, [])
+
+
+  useEffect(() => {
+    if (
+      !selectedCategoryId &&
+      !selectedSubcategoryId &&
+      priceRange.min === 0 &&
+      priceRange.max === 200000
+    ) {
+      return // bhai kuch bhi select nahi hua, chup baith
+    }
+
+    async function loadFilteredProducts() {
+      const data = await getProducts({
+        categoryId: selectedCategoryId ?? undefined,
+        subcategoryId: selectedSubcategoryId ?? undefined,
+        minPrice: priceRange.min !== 0 ? priceRange.min : undefined,
+        maxPrice: priceRange.max !== 200000 ? priceRange.max : undefined,
+      })
+
+      setProducts(data)
+    }
+
+    loadFilteredProducts()
+  }, [selectedCategoryId, selectedSubcategoryId, priceRange])
 
   return (
     <>
@@ -81,20 +132,18 @@ useEffect(() => {
           <div className="flex gap-7.5">
             {/* <!-- Sidebar Start --> */}
             <div
-              className={`sidebar-content fixed xl:z-1 z-9999 left-0 top-0 xl:translate-x-0 xl:static max-w-[310px] xl:max-w-[270px] w-full ease-out duration-200 ${
-                productSidebar
-                  ? "translate-x-0 bg-white p-5 h-screen overflow-y-auto"
-                  : "-translate-x-full"
-              }`}
+              className={`sidebar-content fixed xl:z-1 z-9999 left-0 top-0 xl:translate-x-0 xl:static max-w-[310px] xl:max-w-[270px] w-full ease-out duration-200 ${productSidebar
+                ? "translate-x-0 bg-white p-5 h-screen overflow-y-auto"
+                : "-translate-x-full"
+                }`}
             >
               <button
                 onClick={() => setProductSidebar(!productSidebar)}
                 aria-label="button for product sidebar toggle"
-                className={`xl:hidden absolute -right-12.5 sm:-right-8 flex items-center justify-center w-8 h-8 rounded-md bg-white shadow-1 ${
-                  stickyMenu
-                    ? "lg:top-20 sm:top-34.5 top-35"
-                    : "lg:top-24 sm:top-39 top-37"
-                }`}
+                className={`xl:hidden absolute -right-12.5 sm:-right-8 flex items-center justify-center w-8 h-8 rounded-md bg-white shadow-1 ${stickyMenu
+                  ? "lg:top-20 sm:top-34.5 top-35"
+                  : "lg:top-24 sm:top-39 top-37"
+                  }`}
               >
                 <svg
                   className="fill-current"
@@ -125,36 +174,40 @@ useEffect(() => {
                   <div className="bg-white shadow-1 rounded-lg py-4 px-5">
                     <div className="flex items-center justify-between">
                       <p>Filters:</p>
-                      <button className="text-blue">Clean All</button>
+                      <button className="text-blue" type="button" onClick={resetFilters}>
+                        Clean All
+                      </button>
+
                     </div>
                   </div>
 
                   {/* <!-- category box --> */}
-               <CategoryDropdown
-  title="Categories"
-  categories={categories}
-  onSelect={(id) => 
-    setSelectedCategoryId(id)}
+                  <CategoryDropdown
+                    title="Categories"
+                    categories={categories}
+                    onSelect={(id) =>
+                      setSelectedCategoryId(id)}
 
 
-/>
+                  />
 
-             {/* subcategory box */}
-             {selectedCategoryId && subcategories.length > 0 && (
-  <CategoryDropdown
-    title="Subcategories"
-    categories={subcategories}
-    onSelect={(subCategoryId) => {
-      console.log("Selected subcategory:", subCategoryId);
-      // yahan products filter / fetch karna
-    }}
-  />
-)}
+                  {/* subcategory box */}
+                  {selectedCategoryId && subcategories.length > 0 && (
+                    <CategoryDropdown
+                      title="Subcategories"
+                      categories={subcategories}
+                      onSelect={(subCategoryId) => setSelectedSubcategoryId(subCategoryId)}
+                    />
+                  )}
 
 
 
                   {/* // <!-- price range box --> */}
-                  <PriceDropdown />
+                  <PriceDropdown
+                    priceRange={priceRange}
+                    onChange={(range) => setPriceRange(range)}
+                  />
+
                 </div>
               </form>
             </div>
@@ -179,11 +232,10 @@ useEffect(() => {
                     <button
                       onClick={() => setProductStyle("grid")}
                       aria-label="button for product grid tab"
-                      className={`${
-                        productStyle === "grid"
-                          ? "bg-blue border-blue text-white"
-                          : "text-dark bg-gray-1 border-gray-3"
-                      } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
+                      className={`${productStyle === "grid"
+                        ? "bg-blue border-blue text-white"
+                        : "text-dark bg-gray-1 border-gray-3"
+                        } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
                     >
                       <svg
                         className="fill-current"
@@ -223,11 +275,10 @@ useEffect(() => {
                     <button
                       onClick={() => setProductStyle("list")}
                       aria-label="button for product list tab"
-                      className={`${
-                        productStyle === "list"
-                          ? "bg-blue border-blue text-white"
-                          : "text-dark bg-gray-1 border-gray-3"
-                      } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
+                      className={`${productStyle === "list"
+                        ? "bg-blue border-blue text-white"
+                        : "text-dark bg-gray-1 border-gray-3"
+                        } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
                     >
                       <svg
                         className="fill-current"
@@ -257,13 +308,12 @@ useEffect(() => {
 
               {/* <!-- Products Grid Tab Content Start --> */}
               <div
-                className={`${
-                  productStyle === "grid"
-                    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-7.5 gap-y-9"
-                    : "flex flex-col gap-7.5"
-                }`}
+                className={`${productStyle === "grid"
+                  ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-7.5 gap-y-9"
+                  : "flex flex-col gap-7.5"
+                  }`}
               >
-                {shopData.map((item, key) =>
+                {products.map((item, key) =>
                   productStyle === "grid" ? (
                     <SingleGridItem item={item} key={key} />
                   ) : (

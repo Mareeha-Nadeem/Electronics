@@ -23,20 +23,61 @@ export async function getCategories() {
   return data
 }
 
-
-
-/* ---------- PRODUCTS ---------- */
-export async function getProducts() {
+export async function getSubcategories(categoryId: number) {
   const supabase = createClient()
+
   const { data, error } = await supabase
-    .from('Products')
-    .select('id, name, price, subcategory_id, stock')
+    .from('Subcategory')
+    .select('id, name')
+    .eq('categoryid', categoryId)
+
+  if (error) {
+    console.error('Error fetching subcategories:', error)
+    return []
+  }
+
+  return data
+}
+
+export async function getProducts(filters?: {
+  categoryId?: number;
+  subcategoryId?: number;
+  minPrice?: number;
+  maxPrice?: number;
+}) {
+  const supabase = createClient()
+  
+  let query = supabase
+    .from('Product')
+    .select('*')  // Start with just * to test
+   // ADD THIS
+  
+  // Apply filters conditionally
+  if (filters?.categoryId) {
+    query = query.eq('categoryid', filters.categoryId)
+  }
+  
+  if (filters?.subcategoryId) {
+    query = query.eq('subcategoryid', filters.subcategoryId)
+  }
+  
+  if (filters?.minPrice) {
+    query = query.gte('price', filters.minPrice)
+  }
+  
+  if (filters?.maxPrice) {
+    query = query.lte('price', filters.maxPrice)
+  }
+
+  const { data, error } = await query
+
 
   if (error) {
     console.error('Error fetching products:', error)
     return []
   }
-  return data
+
+  return data || []  // ADD || [] here
 }
 
 /* ---------- PRODUCT IMAGES ---------- */
@@ -152,19 +193,4 @@ export async function getUserSessions(userId?: string) {
   return data
 }
 
-export async function getSubcategories(categoryId: number) {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('Subcategory')
-    .select('id, name')
-    .eq('categoryid', categoryId)
-
-  if (error) {
-    console.error('Error fetching subcategories:', error)
-    return []
-  }
-
-  return data
-}
 
