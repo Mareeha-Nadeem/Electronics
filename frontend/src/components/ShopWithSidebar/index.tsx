@@ -8,12 +8,15 @@ import PriceDropdown from "./PriceDropdown";
 import shopData from "../Shop/shopData";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
-import { getCategories } from "@/utils/actions";
+import { getCategories,getSubcategories } from "@/utils/actions";
 const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
   const [categories, setCategories] = useState([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
+const [subcategories, setSubcategories] = useState([])
+
   const handleStickyMenu = () => {
     if (window.scrollY >= 80) {
       setStickyMenu(true);
@@ -44,39 +47,42 @@ const ShopWithSidebar = () => {
       products: 8,
     },
   ];
-
-  useEffect(() => {
-    window.addEventListener("scroll", handleStickyMenu);
-
-    // closing sidebar while clicking outside
-    function handleClickOutside(event) {
-      if (!event.target.closest(".sidebar-content")) {
-        setProductSidebar(false);
-      }
-    }
-
-    if (productSidebar) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    
-     async function loadCategories() {
-      const data = await getCategories();
-
-      // dropdown ke expected format me lao
-      const formatted = data.map(cat => ({
+useEffect(() => {
+  async function loadCategories() {
+    const data = await getCategories();
+    setCategories(
+      data.map(cat => ({
         id: cat.id,
         name: cat.name,
-        products: 0, // jab tak real count nahi
-      }));
+        products: 0,
+      }))
+    );
+  }
 
-      setCategories(formatted);
-    }
+  loadCategories();
+}, []);
+useEffect(() => {
+  console.log("selectedCategoryId changed:", selectedCategoryId);
+}, [selectedCategoryId]);
 
-    loadCategories();
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  });
+useEffect(() => {
+  console.log("subcategories updated:", subcategories);
+}, [subcategories]);
+
+useEffect(() => {
+  if (!selectedCategoryId) {
+    setSubcategories([]);
+    return;
+  }
+
+  async function loadSubcategories() {
+    const data = await getSubcategories(selectedCategoryId);
+    setSubcategories(data.map(sub => ({ id: sub.id, name: sub.name, products: 0 })));
+  }
+
+  loadSubcategories();
+}, [selectedCategoryId]);
+
 
   return (
     <>
@@ -138,7 +144,28 @@ const ShopWithSidebar = () => {
                   </div>
 
                   {/* <!-- category box --> */}
-                  <CategoryDropdown categories={categories} />
+               <CategoryDropdown
+  title="Categories"
+  categories={categories}
+  onSelect={(id) => 
+    setSelectedCategoryId(id)}
+
+
+/>
+
+             {/* subcategory box */}
+             {selectedCategoryId && subcategories.length > 0 && (
+  <CategoryDropdown
+    title="Subcategories"
+    categories={subcategories}
+    onSelect={(subCategoryId) => {
+      console.log("Selected subcategory:", subCategoryId);
+      // yahan products filter / fetch karna
+    }}
+  />
+)}
+
+
 
                   {/* <!-- gender box --> */}
                   <GenderDropdown genders={genders} />
