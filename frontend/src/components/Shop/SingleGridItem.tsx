@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Product } from "@/types/product";
 import { useModalContext } from "@/app/context/QuickViewModalContext";
 import { updateQuickView } from "@/redux/features/quickView-slice";
@@ -9,11 +9,31 @@ import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import Link from "next/link";
 import Image from "next/image";
+import { getProductAverageRating } from "@/utils/actions";
 
 const SingleGridItem = ({ item }: { item: Product }) => {
   const { openModal } = useModalContext();
 
   const dispatch = useDispatch<AppDispatch>();
+
+  const [rating, setRating] = useState<number>(0)
+  const [ratingCount, setRatingCount] = useState<number>(0)
+
+  useEffect(() => {
+    let mounted = true
+    async function loadRating() {
+      try {
+        const res = await getProductAverageRating(item.id)
+        if (!mounted) return
+        setRating(res.average ?? 0)
+        setRatingCount(res.count ?? 0)
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    loadRating()
+    return () => { mounted = false }
+  }, [item.id])
 
   // update the QuickView state
   const handleQuickViewUpdate = () => {
@@ -43,7 +63,13 @@ const SingleGridItem = ({ item }: { item: Product }) => {
   return (
     <div className="group">
       <div className="relative overflow-hidden flex items-center justify-center rounded-lg bg-white shadow-1 min-h-[270px] mb-4">
-        <Image src={item.imgs.previews[0]} alt="" width={250} height={250} />
+        <Image
+          src={item.imgs?.previews?.[0] || "/images/hero/hero-01.png"}
+          alt="product"
+          width={100}
+          height={100}
+        />
+
 
         <div className="absolute left-0 bottom-0 translate-y-full w-full flex items-center justify-center gap-2.5 pb-5 ease-linear duration-200 group-hover:translate-y-0">
           <button
@@ -112,39 +138,22 @@ const SingleGridItem = ({ item }: { item: Product }) => {
 
       <div className="flex items-center gap-2.5 mb-2">
         <div className="flex items-center gap-1">
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={15}
-            height={15}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={15}
-            height={15}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={15}
-            height={15}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={15}
-            height={15}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={15}
-            height={15}
-          />
+          {Array.from({ length: 5 }).map((_, i) => {
+            const level = i + 1
+            const filled = Math.round(rating) >= level
+            return (
+              <svg key={i} width={15} height={15} viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="M10 1.5l2.59 5.25 5.81.84-4.2 3.95.99 5.77L10 14.77 4.81 17.31l.99-5.77L1.6 7.59l5.81-.84L10 1.5z"
+                  fill={filled ? "#F59E0B" : "#E5E7EB"}
+                />
+              </svg>
+            )
+          })}
+
         </div>
 
-        <p className="text-custom-sm">({item.reviews})</p>
+        <p className="text-custom-sm">{rating.toFixed(1)} ({ratingCount})</p>
       </div>
 
       <h3 className="font-medium text-dark ease-out duration-200 hover:text-blue mb-1.5">
@@ -152,8 +161,8 @@ const SingleGridItem = ({ item }: { item: Product }) => {
       </h3>
 
       <span className="flex items-center gap-2 font-medium text-lg">
-        <span className="text-dark">${item.discountedPrice}</span>
-        <span className="text-dark-4 line-through">${item.price}</span>
+
+        <span className="text-dark">PKR {item.price}</span>
       </span>
     </div>
   );

@@ -23,20 +23,110 @@ export async function getCategories() {
   return data
 }
 
-
-
-/* ---------- PRODUCTS ---------- */
-export async function getProducts() {
+export async function getSubcategories(categoryId: number) {
   const supabase = createClient()
+
   const { data, error } = await supabase
-    .from('Products')
-    .select('id, name, price, subcategory_id, stock')
+    .from('Subcategory')
+    .select('id, name')
+    .eq('categoryid', categoryId)
+
+  if (error) {
+    console.error('Error fetching subcategories:', error)
+    return []
+  }
+
+  return data
+}
+
+export async function getProducts(filters?: {
+  categoryId?: number;
+  subcategoryId?: number;
+  minPrice?: number;
+  maxPrice?: number;
+}) {
+  const supabase = createClient()
+  
+  let query = supabase
+    .from('Product')
+    .select('*')  // Start with just * to test
+   // ADD THIS
+  
+  // Apply filters conditionally
+  if (filters?.categoryId) {
+    query = query.eq('categoryid', filters.categoryId)
+  }
+  
+  if (filters?.subcategoryId) {
+    query = query.eq('subcategoryid', filters.subcategoryId)
+  }
+  
+  if (filters?.minPrice) {
+    query = query.gte('price', filters.minPrice)
+  }
+  
+  if (filters?.maxPrice) {
+    query = query.lte('price', filters.maxPrice)
+  }
+
+
+  const { data, error } = await query
+
 
   if (error) {
     console.error('Error fetching products:', error)
     return []
   }
-  return data
+
+  // normalize DB shape to match frontend `Product` type
+  const items = (data || []).map((p: any) => ({
+    ...p,
+    title: p.title ?? p.name ?? "",
+    imgs: p.imgs ?? p.images ?? undefined,
+  }))
+
+  return items
+}
+
+// Paginated products helper
+export async function getProductsPaginated(params?: {
+  page?: number;
+  limit?: number;
+  categoryId?: number;
+  subcategoryId?: number;
+  minPrice?: number;
+  maxPrice?: number;
+}) {
+  const supabase = createClient()
+
+  const page = params?.page ?? 1
+  const limit = params?.limit ?? 9
+  const from = (page - 1) * limit
+  const to = from + limit - 1
+
+  let query: any = supabase.from('Product').select('*', { count: 'exact' })
+
+  if (params?.categoryId) query = query.eq('categoryid', params.categoryId)
+  if (params?.subcategoryId) query = query.eq('subcategoryid', params.subcategoryId)
+  if (params?.minPrice) query = query.gte('price', params.minPrice)
+  if (params?.maxPrice) query = query.lte('price', params.maxPrice)
+
+  query = query.range(from, to)
+
+  const { data, count, error } = await query
+
+  if (error) {
+    console.error('Error fetching paginated products:', error)
+    return { items: [], total: 0 }
+  }
+
+  const items = (data || []).map((p: any) => ({
+    ...p,
+    title: p.title ?? p.name ?? "",
+    imgs: p.imgs ?? p.images ?? undefined,
+  }))
+
+  return { items, total: count ?? 0 }
 }
 
 /* ---------- PRODUCT IMAGES ---------- */
@@ -118,23 +208,73 @@ export async function getUsers() {
   return data
 }
 
-/* ---------- REVIEWS ---------- */
-export async function getReviews(productId?: number) {
-  const supabase = createClient()
-  let query = supabase
+export async function getProductAverageRating(productid: number) {
+  const supabase = await createClient();
+  
+  const { data, error } = await supabase
     .from('Review')
-    .select('id, product_id, user_id, rating, comment, created_at')
+    .select('rating')
+    .eq('productid', productid);
 
-  if (productId) query = query.eq('product_id', productId)
-
-  const { data, error } = await query
   if (error) {
-    console.error('Error fetching reviews:', error)
-    return []
+    throw new Error(error.message);
   }
-  return data
+
+  if (!data || data.length === 0) {
+    return { average: 0, count: 0 };
+  }
+
+  const average = data.reduce((sum, review) => sum + review.rating, 0) / data.length;
+  
+  return { 
+    average: Number(average.toFixed(1)), 
+    count: data.length 
+  };
 }
 
+// return a map of category id -> product count
+export async function getCategoryCounts() {
+  const supabase = createClient()
+
+  const { data, error } = await supabase.from('Product').select('categoryid')
+  if (error) {
+    console.error('Error fetching product categories for counts:', error)
+    return {}
+  }
+
+  const counts: Record<number, number> = {}
+  ;(data || []).forEach((p: any) => {
+    const id = p.categoryid
+    if (id == null) return
+    counts[id] = (counts[id] || 0) + 1
+  })
+
+  return counts
+}
+
+// return a map of subcategory id -> product count for a given category
+export async function getSubcategoryCounts(categoryId: number) {
+  const supabase = createClient()
+
+  const { data, error } = await supabase
+    .from('Product')
+    .select('subcategoryid')
+    .eq('categoryid', categoryId)
+
+  if (error) {
+    console.error('Error fetching product subcategories for counts:', error)
+    return {}
+  }
+
+  const counts: Record<number, number> = {}
+  ;(data || []).forEach((p: any) => {
+    const id = p.subcategoryid
+    if (id == null) return
+    counts[id] = (counts[id] || 0) + 1
+  })
+
+  return counts
+}
 /* ---------- USER SESSIONS ---------- */
 export async function getUserSessions(userId?: string) {
   const supabase = createClient()
@@ -152,19 +292,4 @@ export async function getUserSessions(userId?: string) {
   return data
 }
 
-export async function getSubcategories(categoryId: number) {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('Subcategory')
-    .select('id, name')
-    .eq('categoryid', categoryId)
-
-  if (error) {
-    console.error('Error fetching subcategories:', error)
-    return []
-  }
-
-  return data
-}
 

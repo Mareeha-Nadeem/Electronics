@@ -8,7 +8,7 @@ type WishListItem = {
   id: number;
   title: string;
   price: number;
-  discountedPrice: number;
+ 
   quantity: number;
   status?: string;
   imgs?: {
@@ -26,7 +26,7 @@ export const wishlist = createSlice({
   initialState,
   reducers: {
     addItemToWishlist: (state, action: PayloadAction<WishListItem>) => {
-      const { id, title, price, quantity, imgs, discountedPrice, status } =
+      const { id, title, price, quantity, imgs, status } =
         action.payload;
       const existingItem = state.items.find((item) => item.id === id);
 
@@ -39,7 +39,7 @@ export const wishlist = createSlice({
           price,
           quantity,
           imgs,
-          discountedPrice,
+       
           status,
         });
       }

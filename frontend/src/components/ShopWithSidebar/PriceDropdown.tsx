@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import RangeSlider from 'react-range-slider-input';
 import 'react-range-slider-input/dist/style.css';
+import { useEffect } from 'react';
+const PriceDropdown = ({ priceRange, onChange }) => {
 
-const PriceDropdown = () => {
   const [toggleDropdown, setToggleDropdown] = useState(true);
 
   const [selectedPrice, setSelectedPrice] = useState({
-    from: 0,
-    to: 100,
+  from: priceRange.min,
+  to: priceRange.max,
+});
+
+useEffect(() => {
+  setSelectedPrice({
+    from: priceRange.min,
+    to: priceRange.max,
   });
+}, [priceRange]);
 
   return (
     <div className="bg-white shadow-1 rounded-lg">
@@ -47,22 +55,29 @@ const PriceDropdown = () => {
       <div className={`p-6 ${toggleDropdown ? 'block' : 'hidden'}`}>
         <div id="pricingOne">
           <div className="price-range">
-            <RangeSlider
-              id="range-slider-gradient"
-              className="margin-lg"
-              step={'any'}
-              onInput={(e) =>
-                setSelectedPrice({
-                  from: Math.floor(e[0]),
-                  to: Math.ceil(e[1]),
-                })
-              }
-            />
+           <RangeSlider
+  id="range-slider-gradient"
+  className="margin-lg"
+  step={1000}
+  min={0}
+  max={200000}
+  value={[selectedPrice.from, selectedPrice.to]}
+  onInput={(e) => {
+    const range = {
+      from: e[0],
+      to: e[1],
+    };
+
+    setSelectedPrice(range);
+    onChange({ min: range.from, max: range.to });
+  }}
+/>
+
 
             <div className="price-amount flex items-center justify-between pt-4">
               <div className="text-custom-xs text-dark-4 flex rounded border border-gray-3/80">
                 <span className="block border-r border-gray-3/80 px-2.5 py-1.5">
-                  $
+                  PKR
                 </span>
                 <span id="minAmount" className="block px-3 py-1.5">
                   {selectedPrice.from}
@@ -71,7 +86,7 @@ const PriceDropdown = () => {
 
               <div className="text-custom-xs text-dark-4 flex rounded border border-gray-3/80">
                 <span className="block border-r border-gray-3/80 px-2.5 py-1.5">
-                  $
+                  PKR
                 </span>
                 <span id="maxAmount" className="block px-3 py-1.5">
                   {selectedPrice.to}

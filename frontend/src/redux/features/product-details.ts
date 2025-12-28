@@ -10,11 +10,12 @@ const initialState = {
     title: "",
     reviews: 0,
     price: 0,
-    discountedPrice: 0,
     img: "",
     images: [],
     id: 0,
     imgs: { thumbnails: [], previews: [] },
+    categoryid: 0,
+    subcategoryid: 0,
   },
 } as InitialState;
 

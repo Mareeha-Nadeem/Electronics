@@ -1,21 +1,39 @@
 "use client";
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from 'next/navigation'
 import Breadcrumb from "../Common/Breadcrumb";
 import CustomSelect from "./CustomSelect";
 import CategoryDropdown from "./CategoryDropdown";
-import GenderDropdown from "./GenderDropdown";
+
 import PriceDropdown from "./PriceDropdown";
-import shopData from "../Shop/shopData";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
-import { getCategories,getSubcategories } from "@/utils/actions";
+import { getCategories, getSubcategories, getProducts, getProductsPaginated, getCategoryCounts, getSubcategoryCounts } from "@/utils/actions";
 const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
   const [stickyMenu, setStickyMenu] = useState(false);
   const [categories, setCategories] = useState([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
-const [subcategories, setSubcategories] = useState([])
+  const [subcategories, setSubcategories] = useState([])
+  const [products, setProducts] = useState([])
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<number | null>(null)
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 200000 })
+  const [currentPage, setCurrentPage] = useState(1)
+  const [perPage, setPerPage] = useState(9)
+  const [totalItems, setTotalItems] = useState(0)
+  const searchParams = useSearchParams()
+  const resetFilters = async () => {
+    setSelectedCategoryId(null);
+    setSelectedSubcategoryId(null);
+    setPriceRange({ min: 0, max: 200000 });
+    setCurrentPage(1)
+
+    // reload first page
+    const res = await getProductsPaginated({ page: 1, limit: perPage })
+    setProducts(res.items)
+    setTotalItems(res.total)
+  };
 
   const handleStickyMenu = () => {
     if (window.scrollY >= 80) {
@@ -31,58 +49,83 @@ const [subcategories, setSubcategories] = useState([])
     { label: "Old Products", value: "2" },
   ];
 
-  
 
-  const genders = [
-    {
-      name: "Men",
-      products: 10,
-    },
-    {
-      name: "Women",
-      products: 23,
-    },
-    {
-      name: "Unisex",
-      products: 8,
-    },
-  ];
-useEffect(() => {
-  async function loadCategories() {
-    const data = await getCategories();
-    setCategories(
-      data.map(cat => ({
-        id: cat.id,
-        name: cat.name,
-        products: 0,
-      }))
-    );
-  }
 
-  loadCategories();
-}, []);
-useEffect(() => {
-  console.log("selectedCategoryId changed:", selectedCategoryId);
-}, [selectedCategoryId]);
+  // Initial load logic moved to SSR
 
-useEffect(() => {
-  console.log("subcategories updated:", subcategories);
-}, [subcategories]);
+  useEffect(() => {
+    async function loadCategories() {
+      const data = await getCategories();
+      const counts = await getCategoryCounts();
+      setCategories(
+        data.map(cat => ({
+          id: cat.id,
+          name: cat.name,
+          products: counts[cat.id] ?? 0,
+        }))
+      );
+      const catParam = searchParams.get('category')
+      if (catParam) {
+        const parsed = Number(catParam)
+        if (!Number.isNaN(parsed)) setSelectedCategoryId(parsed)
+      }
+    }
 
-useEffect(() => {
-  if (!selectedCategoryId) {
-    setSubcategories([]);
-    return;
-  }
+    loadCategories();
+  }, []);
 
-  async function loadSubcategories() {
-    const data = await getSubcategories(selectedCategoryId);
-    setSubcategories(data.map(sub => ({ id: sub.id, name: sub.name, products: 0 })));
-  }
+  useEffect(() => {
+    console.log("selectedCategoryId changed:", selectedCategoryId);
+  }, [selectedCategoryId]);
 
-  loadSubcategories();
-}, [selectedCategoryId]);
+  useEffect(() => {
+    console.log("subcategories updated:", subcategories);
+  }, [subcategories]);
 
+  useEffect(() => {
+    if (!selectedCategoryId) {
+      setSubcategories([]);
+      return;
+    }
+
+    async function loadSubcategories() {
+      const data = await getSubcategories(selectedCategoryId);
+      const counts = await getSubcategoryCounts(selectedCategoryId);
+      setSubcategories(data.map(sub => ({ id: sub.id, name: sub.name, products: counts[sub.id] ?? 0 })));
+    }
+
+    loadSubcategories();
+  }, [selectedCategoryId]);
+
+
+
+  // fetch products for current page + filters
+  useEffect(() => {
+    async function fetchPage() {
+      const res = await getProductsPaginated({
+        page: currentPage,
+        limit: perPage,
+        categoryId: selectedCategoryId ?? undefined,
+        subcategoryId: selectedSubcategoryId ?? undefined,
+        minPrice: priceRange.min !== 0 ? priceRange.min : undefined,
+        maxPrice: priceRange.max !== 200000 ? priceRange.max : undefined,
+      })
+
+      setProducts(res.items)
+      setTotalItems(res.total)
+    }
+
+    fetchPage()
+  }, [currentPage, perPage, selectedCategoryId, selectedSubcategoryId, priceRange])
+
+  // when filters change, reset to first page
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [selectedCategoryId, selectedSubcategoryId, priceRange])
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / perPage))
+  const showingStart = totalItems === 0 ? 0 : (currentPage - 1) * perPage + 1
+  const showingEnd = Math.min(currentPage * perPage, totalItems)
 
   return (
     <>
@@ -95,20 +138,18 @@ useEffect(() => {
           <div className="flex gap-7.5">
             {/* <!-- Sidebar Start --> */}
             <div
-              className={`sidebar-content fixed xl:z-1 z-9999 left-0 top-0 xl:translate-x-0 xl:static max-w-[310px] xl:max-w-[270px] w-full ease-out duration-200 ${
-                productSidebar
-                  ? "translate-x-0 bg-white p-5 h-screen overflow-y-auto"
-                  : "-translate-x-full"
-              }`}
+              className={`sidebar-content fixed xl:z-1 z-9999 left-0 top-0 xl:translate-x-0 xl:static max-w-[310px] xl:max-w-[270px] w-full ease-out duration-200 ${productSidebar
+                ? "translate-x-0 bg-white p-5 h-screen overflow-y-auto"
+                : "-translate-x-full"
+                }`}
             >
               <button
                 onClick={() => setProductSidebar(!productSidebar)}
                 aria-label="button for product sidebar toggle"
-                className={`xl:hidden absolute -right-12.5 sm:-right-8 flex items-center justify-center w-8 h-8 rounded-md bg-white shadow-1 ${
-                  stickyMenu
-                    ? "lg:top-20 sm:top-34.5 top-35"
-                    : "lg:top-24 sm:top-39 top-37"
-                }`}
+                className={`xl:hidden absolute -right-12.5 sm:-right-8 flex items-center justify-center w-8 h-8 rounded-md bg-white shadow-1 ${stickyMenu
+                  ? "lg:top-20 sm:top-34.5 top-35"
+                  : "lg:top-24 sm:top-39 top-37"
+                  }`}
               >
                 <svg
                   className="fill-current"
@@ -139,39 +180,40 @@ useEffect(() => {
                   <div className="bg-white shadow-1 rounded-lg py-4 px-5">
                     <div className="flex items-center justify-between">
                       <p>Filters:</p>
-                      <button className="text-blue">Clean All</button>
+                      <button className="text-blue" type="button" onClick={resetFilters}>
+                        Clean All
+                      </button>
+
                     </div>
                   </div>
 
                   {/* <!-- category box --> */}
-               <CategoryDropdown
-  title="Categories"
-  categories={categories}
-  onSelect={(id) => 
-    setSelectedCategoryId(id)}
+                  <CategoryDropdown
+                    title="Categories"
+                    categories={categories}
+                    onSelect={(id) =>
+                      setSelectedCategoryId(id)}
 
 
-/>
+                  />
 
-             {/* subcategory box */}
-             {selectedCategoryId && subcategories.length > 0 && (
-  <CategoryDropdown
-    title="Subcategories"
-    categories={subcategories}
-    onSelect={(subCategoryId) => {
-      console.log("Selected subcategory:", subCategoryId);
-      // yahan products filter / fetch karna
-    }}
-  />
-)}
+                  {/* subcategory box */}
+                  {selectedCategoryId && subcategories.length > 0 && (
+                    <CategoryDropdown
+                      title="Subcategories"
+                      categories={subcategories}
+                      onSelect={(subCategoryId) => setSelectedSubcategoryId(subCategoryId)}
+                    />
+                  )}
 
 
-
-                  {/* <!-- gender box --> */}
-                  <GenderDropdown genders={genders} />
 
                   {/* // <!-- price range box --> */}
-                  <PriceDropdown />
+                  <PriceDropdown
+                    priceRange={priceRange}
+                    onChange={(range) => setPriceRange(range)}
+                  />
+
                 </div>
               </form>
             </div>
@@ -186,8 +228,7 @@ useEffect(() => {
                     <CustomSelect options={options} />
 
                     <p>
-                      Showing <span className="text-dark">9 of 50</span>{" "}
-                      Products
+                      Showing <span className="text-dark">{showingStart}-{showingEnd}</span> of <span className="text-dark">{totalItems}</span> Products
                     </p>
                   </div>
 
@@ -196,11 +237,10 @@ useEffect(() => {
                     <button
                       onClick={() => setProductStyle("grid")}
                       aria-label="button for product grid tab"
-                      className={`${
-                        productStyle === "grid"
-                          ? "bg-blue border-blue text-white"
-                          : "text-dark bg-gray-1 border-gray-3"
-                      } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
+                      className={`${productStyle === "grid"
+                        ? "bg-blue border-blue text-white"
+                        : "text-dark bg-gray-1 border-gray-3"
+                        } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
                     >
                       <svg
                         className="fill-current"
@@ -240,11 +280,10 @@ useEffect(() => {
                     <button
                       onClick={() => setProductStyle("list")}
                       aria-label="button for product list tab"
-                      className={`${
-                        productStyle === "list"
-                          ? "bg-blue border-blue text-white"
-                          : "text-dark bg-gray-1 border-gray-3"
-                      } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
+                      className={`${productStyle === "list"
+                        ? "bg-blue border-blue text-white"
+                        : "text-dark bg-gray-1 border-gray-3"
+                        } flex items-center justify-center w-10.5 h-9 rounded-[5px] border ease-out duration-200 hover:bg-blue hover:border-blue hover:text-white`}
                     >
                       <svg
                         className="fill-current"
@@ -274,13 +313,12 @@ useEffect(() => {
 
               {/* <!-- Products Grid Tab Content Start --> */}
               <div
-                className={`${
-                  productStyle === "grid"
-                    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-7.5 gap-y-9"
-                    : "flex flex-col gap-7.5"
-                }`}
+                className={`${productStyle === "grid"
+                  ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-7.5 gap-y-9"
+                  : "flex flex-col gap-7.5"
+                  }`}
               >
-                {shopData.map((item, key) =>
+                {products.map((item, key) =>
                   productStyle === "grid" ? (
                     <SingleGridItem item={item} key={key} />
                   ) : (
@@ -296,110 +334,65 @@ useEffect(() => {
                   <ul className="flex items-center">
                     <li>
                       <button
-                        id="paginationLeft"
-                        aria-label="button for pagination left"
-                        type="button"
-                        disabled
-                        className="flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px disabled:text-gray-4"
+                        aria-label="previous page"
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                        className={`flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px] ${currentPage === 1 ? 'text-gray-4' : 'hover:text-white hover:bg-blue'}`}
                       >
-                        <svg
-                          className="fill-current"
-                          width="18"
-                          height="18"
-                          viewBox="0 0 18 18"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          <path
-                            d="M12.1782 16.1156C12.0095 16.1156 11.8407 16.0594 11.7282 15.9187L5.37197 9.45C5.11885 9.19687 5.11885 8.80312 5.37197 8.55L11.7282 2.08125C11.9813 1.82812 12.3751 1.82812 12.6282 2.08125C12.8813 2.33437 12.8813 2.72812 12.6282 2.98125L6.72197 9L12.6563 15.0187C12.9095 15.2719 12.9095 15.6656 12.6563 15.9187C12.4876 16.0312 12.347 16.1156 12.1782 16.1156Z"
-                            fill=""
-                          />
+                        <svg className="fill-current" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M12.1782 16.1156C12.0095 16.1156 11.8407 16.0594 11.7282 15.9187L5.37197 9.45C5.11885 9.19687 5.11885 8.80312 5.37197 8.55L11.7282 2.08125C11.9813 1.82812 12.3751 1.82812 12.6282 2.08125C12.8813 2.33437 12.8813 2.72812 12.6282 2.98125L6.72197 9L12.6563 15.0187C12.9095 15.2719 12.9095 15.6656 12.6563 15.9187C12.4876 16.0312 12.347 16.1156 12.1782 16.1156Z" fill="" />
                         </svg>
                       </button>
                     </li>
 
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] bg-blue text-white hover:text-white hover:bg-blue"
-                      >
-                        1
-                      </a>
-                    </li>
+                    {/* page numbers */}
+                    {(() => {
+                      const pages: (number | string)[] = []
+                      if (totalPages <= 9) {
+                        for (let i = 1; i <= totalPages; i++) pages.push(i)
+                      } else {
+                        const start = Math.max(1, currentPage - 2)
+                        const end = Math.min(totalPages, currentPage + 2)
+                        if (start > 2) {
+                          pages.push(1)
+                          pages.push('...')
+                        } else if (start === 2) {
+                          pages.push(1)
+                        }
+                        for (let i = start; i <= end; i++) pages.push(i)
+                        if (end < totalPages - 1) {
+                          pages.push('...')
+                          pages.push(totalPages)
+                        } else if (end === totalPages - 1) {
+                          pages.push(totalPages)
+                        }
+                      }
 
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        2
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        3
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        4
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        5
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        ...
-                      </a>
-                    </li>
-
-                    <li>
-                      <a
-                        href="#"
-                        className="flex py-1.5 px-3.5 duration-200 rounded-[3px] hover:text-white hover:bg-blue"
-                      >
-                        10
-                      </a>
-                    </li>
+                      return pages.map((p, idx) => (
+                        <li key={"page-" + String(p) + '-' + idx}>
+                          {typeof p === 'number' ? (
+                            <button
+                              onClick={() => setCurrentPage(p)}
+                              className={`flex py-1.5 px-3.5 duration-200 rounded-[3px] ${p === currentPage ? 'bg-blue text-white' : 'hover:text-white hover:bg-blue'}`}
+                            >
+                              {p}
+                            </button>
+                          ) : (
+                            <span className="flex py-1.5 px-3.5">{p}</span>
+                          )}
+                        </li>
+                      ))
+                    })()}
 
                     <li>
                       <button
-                        id="paginationLeft"
-                        aria-label="button for pagination left"
-                        type="button"
-                        className="flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px] hover:text-white hover:bg-blue disabled:text-gray-4"
+                        aria-label="next page"
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                        className={`flex items-center justify-center w-8 h-9 ease-out duration-200 rounded-[3px] ${currentPage === totalPages ? 'text-gray-4' : 'hover:text-white hover:bg-blue'}`}
                       >
-                        <svg
-                          className="fill-current"
-                          width="18"
-                          height="18"
-                          viewBox="0 0 18 18"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          <path
-                            d="M5.82197 16.1156C5.65322 16.1156 5.5126 16.0594 5.37197 15.9469C5.11885 15.6937 5.11885 15.3 5.37197 15.0469L11.2782 9L5.37197 2.98125C5.11885 2.72812 5.11885 2.33437 5.37197 2.08125C5.6251 1.82812 6.01885 1.82812 6.27197 2.08125L12.6282 8.55C12.8813 8.80312 12.8813 9.19687 12.6282 9.45L6.27197 15.9187C6.15947 16.0312 5.99072 16.1156 5.82197 16.1156Z"
-                            fill=""
-                          />
+                        <svg className="fill-current" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M5.82197 16.1156C5.65322 16.1156 5.5126 16.0594 5.37197 15.9469C5.11885 15.6937 5.11885 15.3 5.37197 15.0469L11.2782 9L5.37197 2.98125C5.11885 2.72812 5.11885 2.33437 5.37197 2.08125C5.6251 1.82812 6.01885 1.82812 6.27197 2.08125L12.6282 8.55C12.8813 8.80312 12.8813 9.19687 12.6282 9.45L6.27197 15.9187C6.15947 16.0312 5.99072 16.1156 5.82197 16.1156Z" fill="" />
                         </svg>
                       </button>
                     </li>
