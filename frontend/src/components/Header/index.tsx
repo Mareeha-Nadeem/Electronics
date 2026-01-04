@@ -72,7 +72,7 @@ const Header = () => {
           <div className="xl:w-auto flex-col sm:flex-row w-full flex sm:justify-between sm:items-center gap-5 sm:gap-10">
             <Link className="flex-shrink-0" href="/">
                <Image
-                src="/images/logo/logo.svg"
+                src="/images/logo/logo.png"
                 alt="Logo"
                 width={219}
                 height={36}
@@ -265,7 +265,7 @@ const Header = () => {
                       cart
                     </span>
                     <p className="font-medium text-custom-sm text-dark">
-                      ${totalPrice}
+                      PKR {totalPrice}
                     </p>
                   </div>
                 </button>
@@ -364,8 +364,8 @@ const Header = () => {
             <div className="hidden xl:block">
               <ul className="flex items-center gap-5.5">
                 <li className="py-4">
-                  <a
-                    href="#"
+                  <Link
+                    href="/shop-with-sidebar?filter=3"
                     className="flex items-center gap-1.5 font-medium text-custom-sm text-dark hover:text-blue"
                   >
                     <svg
@@ -386,7 +386,7 @@ const Header = () => {
                       />
                     </svg>
                     Recently Viewed
-                  </a>
+                  </Link>
                 </li>
 
                 <li className="py-4">

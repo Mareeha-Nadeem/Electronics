@@ -48,7 +48,7 @@ const ProductItem = ({ item }: { item: Product }) => {
   return (
     <div className="group">
       <div className="relative overflow-hidden flex items-center justify-center rounded-lg bg-[#F6F7FB] min-h-[270px] mb-4">
-        <Image src={item.imgs.previews[0]} alt="" width={250} height={250} />
+        <Image src={item.imgs.previews[0]} alt="" width={150} height={150} />
 
         <div className="absolute left-0 bottom-0 translate-y-full w-full flex items-center justify-center gap-2.5 pb-5 ease-linear duration-200 group-hover:translate-y-0">
           <button
@@ -117,39 +117,21 @@ const ProductItem = ({ item }: { item: Product }) => {
 
       <div className="flex items-center gap-2.5 mb-2">
         <div className="flex items-center gap-1">
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={14}
-            height={14}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={14}
-            height={14}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={14}
-            height={14}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={14}
-            height={14}
-          />
-          <Image
-            src="/images/icons/icon-star.svg"
-            alt="star icon"
-            width={14}
-            height={14}
-          />
+          {Array.from({ length: 5 }).map((_, i) => {
+            const level = i + 1
+            const filled = Math.round(item.rating || 0) >= level
+            return (
+              <svg key={i} width={14} height={14} viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="M10 1.5l2.59 5.25 5.81.84-4.2 3.95.99 5.77L10 14.77 4.81 17.31l.99-5.77L1.6 7.59l5.81-.84L10 1.5z"
+                  fill={filled ? "#F59E0B" : "#E5E7EB"}
+                />
+              </svg>
+            )
+          })}
         </div>
 
-        <p className="text-custom-sm">({item.reviews})</p>
+        <p className="text-custom-sm">{item.rating ? item.rating.toFixed(1) : '0.0'} ({item.ratingCount || 0})</p>
       </div>
 
       <h3
@@ -159,9 +141,8 @@ const ProductItem = ({ item }: { item: Product }) => {
         <Link href="/shop-details"> {item.title} </Link>
       </h3>
 
-      <span className="flex items-center gap-2 font-medium text-lg">
-        <span className="text-dark">${item.discountedPrice}</span>
-        <span className="text-dark-4 line-through">${item.price}</span>
+      <span className="font-medium text-lg text-dark">
+        PKR {item.price}
       </span>
     </div>
   );

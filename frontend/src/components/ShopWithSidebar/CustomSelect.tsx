@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 
-const CustomSelect = ({ options }) => {
+const CustomSelect = ({ options, onChange, value }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(options[0]);
+  useEffect(() => {
+    if (!options || options.length === 0) return;
+    if (value == null) return;
+    const found = options.find((o) => String(o.value) === String(value));
+    if (found) setSelectedOption(found);
+  }, [value, options]);
   const selectRef = useRef(null);
 
   // Function to close the dropdown when a click occurs outside the component
@@ -29,6 +35,7 @@ const CustomSelect = ({ options }) => {
   const handleOptionClick = (option) => {
     setSelectedOption(option);
     toggleDropdown();
+    if (onChange) onChange(option);
   };
 
   return (

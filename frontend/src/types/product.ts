@@ -8,7 +8,9 @@ export type Product = {
     previews: string[];
   };
   // New fields from DB
- 
+  discountedPrice?: number;
+  rating?: number;
+  ratingCount?: number;
   categoryid: number | null;
   subcategoryid: number | null;
   createdat?: Date;
