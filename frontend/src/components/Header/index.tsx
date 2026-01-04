@@ -364,8 +364,8 @@ const Header = () => {
             <div className="hidden xl:block">
               <ul className="flex items-center gap-5.5">
                 <li className="py-4">
-                  <a
-                    href="#"
+                  <Link
+                    href="/shop-with-sidebar?filter=3"
                     className="flex items-center gap-1.5 font-medium text-custom-sm text-dark hover:text-blue"
                   >
                     <svg
@@ -386,7 +386,7 @@ const Header = () => {
                       />
                     </svg>
                     Recently Viewed
-                  </a>
+                  </Link>
                 </li>
 
                 <li className="py-4">

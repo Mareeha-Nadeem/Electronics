@@ -9,6 +9,7 @@ import PriceDropdown from "./PriceDropdown";
 import SingleGridItem from "../Shop/SingleGridItem";
 import SingleListItem from "../Shop/SingleListItem";
 import { getCategories, getSubcategories, getProducts, getProductsPaginated, getCategoryCounts, getSubcategoryCounts } from "@/utils/actions";
+import { getRecentlyViewedProducts } from '@/utils/recentlyViewed'
 const ShopWithSidebar = () => {
   const [productStyle, setProductStyle] = useState("grid");
   const [productSidebar, setProductSidebar] = useState(false);
@@ -22,6 +23,7 @@ const ShopWithSidebar = () => {
   const [currentPage, setCurrentPage] = useState(1)
   const [perPage, setPerPage] = useState(9)
   const [totalItems, setTotalItems] = useState(0)
+  const [selectedFilter, setSelectedFilter] = useState<string>("0")
   const searchParams = useSearchParams()
   const resetFilters = async () => {
     setSelectedCategoryId(null);
@@ -56,6 +58,7 @@ const ShopWithSidebar = () => {
     { label: "Latest Products", value: "0" },
     { label: "Best Selling", value: "1" },
     { label: "Old Products", value: "2" },
+    { label: "Recently Viewed", value: "3" },
   ];
 
 
@@ -81,6 +84,10 @@ const ShopWithSidebar = () => {
     }
 
     loadCategories();
+
+    // initialize filter from query param
+    const filterParam = searchParams.get('filter')
+    if (filterParam) setSelectedFilter(filterParam)
   }, []);
 
   useEffect(() => {
@@ -111,6 +118,29 @@ const ShopWithSidebar = () => {
   // fetch products for current page + filters
   useEffect(() => {
     async function fetchPage() {
+      // if Recently Viewed filter selected, read from localStorage (client-only)
+      if (selectedFilter === "3") {
+        try {
+          const recent = getRecentlyViewedProducts();
+          const total = recent.length;
+          setTotalItems(total);
+          const from = (currentPage - 1) * perPage;
+          const sliced = recent.slice(from, from + perPage);
+          // ensure shape similar to server items
+          setProducts(sliced.map((p: any) => ({
+            id: p.id,
+            title: p.title ?? `Product ${p.id}`,
+            price: p.price ?? 0,
+            imgs: p.imgs ?? { previews: ["/images/noimage.png"] },
+          })));
+        } catch (e) {
+          console.error("Error loading recently viewed products", e);
+          setProducts([]);
+          setTotalItems(0);
+        }
+        return;
+      }
+
       const res = await getProductsPaginated({
         page: currentPage,
         limit: perPage,
@@ -125,7 +155,7 @@ const ShopWithSidebar = () => {
     }
 
     fetchPage()
-  }, [currentPage, perPage, selectedCategoryId, selectedSubcategoryId, priceRange])
+  }, [currentPage, perPage, selectedCategoryId, selectedSubcategoryId, priceRange, selectedFilter])
 
   // when filters change, reset to first page
   useEffect(() => {
@@ -242,7 +272,7 @@ const ShopWithSidebar = () => {
                 <div className="flex items-center justify-between">
                   {/* <!-- top bar left --> */}
                   <div className="flex flex-wrap items-center gap-4">
-                    <CustomSelect options={options} />
+                    <CustomSelect options={options} value={selectedFilter} onChange={(opt) => { setSelectedFilter(opt.value); setCurrentPage(1) }} />
 
                     <p>
                       Showing <span className="text-dark">{showingStart}-{showingEnd}</span> of <span className="text-dark">{totalItems}</span> Products

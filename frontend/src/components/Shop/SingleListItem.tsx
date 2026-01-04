@@ -12,6 +12,7 @@ import { AppDispatch } from "@/redux/store";
 import Link from "next/link";
 import Image from "next/image";
 import { getProductAverageRating } from "@/utils/actions";
+import { addRecentlyViewed } from '@/utils/recentlyViewed'
 
 const SingleListItem = ({ item }: { item: Product }) => {
   const { openModal } = useModalContext();
@@ -81,6 +82,7 @@ const SingleListItem = ({ item }: { item: Product }) => {
               onClick={() => {
                 openModal();
                 handleQuickViewUpdate();
+                try { addRecentlyViewed(item.id, item) } catch (e) { }
               }}
               aria-label="button for quick view"
               className="flex items-center justify-center w-9 h-9 rounded-[5px] shadow-1 ease-out duration-200 text-dark bg-white hover:text-blue"
@@ -142,7 +144,9 @@ const SingleListItem = ({ item }: { item: Product }) => {
         <div className="w-full flex flex-col gap-5 sm:flex-row sm:items-center justify-center sm:justify-between py-5 px-4 sm:px-7.5 lg:pl-11 lg:pr-12">
           <div>
             <h3 className="font-medium text-dark ease-out duration-200 hover:text-blue mb-1.5">
-              <Link href="/shop-details"> {item.title} </Link>
+              <Link href="/shop-details" onClick={() => { handleViewDetails(); try { addRecentlyViewed(item.id, item) } catch (e) {} }}>
+                {item.title}
+              </Link>
             </h3>
 
             <span className="flex items-center gap-2 font-medium text-lg">
