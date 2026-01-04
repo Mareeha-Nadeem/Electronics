@@ -6,6 +6,7 @@ import { useModalContext } from "@/app/context/QuickViewModalContext";
 import { updateQuickView } from "@/redux/features/quickView-slice";
 import { addItemToCart } from "@/redux/features/cart-slice";
 import { addItemToWishlist } from "@/redux/features/wishlist-slice";
+import { updateproductDetails } from "@/redux/features/product-details";
 import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import Link from "next/link";
@@ -58,6 +59,10 @@ const SingleListItem = ({ item }: { item: Product }) => {
         quantity: 1,
       })
     );
+  };
+
+  const handleViewDetails = () => {
+    dispatch(updateproductDetails(item));
   };
 
   return (
@@ -142,7 +147,7 @@ const SingleListItem = ({ item }: { item: Product }) => {
 
             <span className="flex items-center gap-2 font-medium text-lg">
 
-              <span className="text-dark">${item.price}</span>
+              <span className="text-dark">PKR {item.price}</span>
             </span>
           </div>
 

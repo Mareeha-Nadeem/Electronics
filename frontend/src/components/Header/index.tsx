@@ -265,7 +265,7 @@ const Header = () => {
                       cart
                     </span>
                     <p className="font-medium text-custom-sm text-dark">
-                      ${totalPrice}
+                      PKR {totalPrice}
                     </p>
                   </div>
                 </button>
