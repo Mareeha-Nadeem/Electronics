@@ -85,6 +85,33 @@ export async function getProducts(filters?: {
     imgs: p.imgs ?? p.images ?? undefined,
   }))
 
+  // attach images from ProductImage / Supabase storage when available
+  // await Promise.all(items.map(async (it: any) => {
+  //   try {
+  //     const imgs = await getProductImages(it.id)
+  //     if (imgs && imgs.length > 0) {
+  //       // split into thumbnails and previews heuristically
+  //       it.imgs = it.imgs ?? { thumbnails: [], previews: [] }
+  //       it.imgs.previews = imgs
+  //       // thumbnails: try to use first N smaller variants if present, fallback to previews
+  //       it.imgs.thumbnails = imgs.slice(0, 2)
+  //     }
+  //   } catch (e) {
+  //     // ignore per-product image resolution errors
+  //     console.error('Error attaching images for product', it.id, e)
+  //   }
+  // }))
+
+  // fallback to static images
+  items.forEach((it: any) => {
+    if (!it.imgs || !it.imgs.previews || it.imgs.previews.length === 0) {
+      it.imgs = {
+        thumbnails: ["/images/noimage.png"],
+        previews: ["/images/noimage.png"]
+      }
+    }
+  })
+
   return items
 }
 
@@ -126,87 +153,31 @@ export async function getProductsPaginated(params?: {
     imgs: p.imgs ?? p.images ?? undefined,
   }))
 
+  // attach images from ProductImage / Supabase storage when available
+  // await Promise.all(items.map(async (it: any) => {
+  //   try {
+  //     const imgs = await getProductImages(it.id)
+  //     if (imgs && imgs.length > 0) {
+  //       it.imgs = it.imgs ?? { thumbnails: [], previews: [] }
+  //       it.imgs.previews = imgs
+  //       it.imgs.thumbnails = imgs.slice(0, 2)
+  //     }
+  //   } catch (e) {
+  //     console.error('Error attaching images for product', it.id, e)
+  //   }
+  // }))
+  // fallback to static images if no images attached
+  items.forEach((it: any) => {
+    if (!it.imgs || !it.imgs.previews || it.imgs.previews.length === 0) {
+      it.imgs = {
+        thumbnails: ["/images/noimage.png"],
+        previews: ["/images/noimage.png"]
+      }
+    }
+  })
   return { items, total: count ?? 0 }
 }
 
-/* ---------- PRODUCT IMAGES ---------- */
-export async function getProductImages(productId?: number) {
-  const supabase = createClient()
-  let query = supabase
-    .from('ProductImage')
-    .select('id, product_id, image_url')
-
-  if (productId) query = query.eq('product_id', productId)
-
-  const { data, error } = await query
-  if (error) {
-    console.error('Error fetching product images:', error)
-    return []
-  }
-  return data
-}
-
-/* ---------- ORDERS ---------- */
-export async function getOrders(userId?: string) {
-  const supabase = createClient()
-  let query = supabase
-    .from('Order')
-    .select('id, user_id, total_amount, status, created_at')
-
-  if (userId) query = query.eq('user_id', userId)
-
-  const { data, error } = await query
-  if (error) {
-    console.error('Error fetching orders:', error)
-    return []
-  }
-  return data
-}
-
-/* ---------- ORDER ITEMS ---------- */
-export async function getOrderItems(orderId: number) {
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('OrderItem')
-    .select('id, order_id, product_id, quantity, price')
-    .eq('order_id', orderId)
-
-  if (error) {
-    console.error('Error fetching order items:', error)
-    return []
-  }
-  return data
-}
-
-/* ---------- CART ---------- */
-export async function getCart(userId: string) {
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('Cart')
-    .select('id, user_id, product_id, quantity')
-    .eq('user_id', userId)
-
-  if (error) {
-    console.error('Error fetching cart:', error)
-    return []
-  }
-  return data
-}
-
-
-/* ---------- USERS ---------- */
-export async function getUsers() {
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('User')
-    .select('id, name, email, role')
-
-  if (error) {
-    console.error('Error fetching users:', error)
-    return []
-  }
-  return data
-}
 
 export async function getProductAverageRating(productid: number) {
   const supabase = await createClient();
@@ -275,6 +246,57 @@ export async function getSubcategoryCounts(categoryId: number) {
 
   return counts
 }
+export async function getImagesByProductId(productid: number) {
+  // kept for backward compatibility - defer to getProductImages
+  return getProductImages(productid)
+}
+
+// fetch product image rows and return array of public URLs (prefers public URL from storage)
+export async function getProductImages(productId?: number) {
+  const supabase = createClient();
+
+  // try possible column names for product id
+  let { data, error } = await supabase.from('ProductImage').select('*').eq('productid', productId).order('id', { ascending: true })
+
+  if ((data == null || data.length === 0) && productId != null) {
+    const res = await supabase.from('ProductImage').select('*').eq('product_id', productId).order('id', { ascending: true })
+    data = res.data
+    error = res.error
+  }
+
+  if (error) {
+    console.error('Error fetching product images:', error)
+    return []
+  }
+
+  const bucket = process.env.NEXT_PUBLIC_SUPABASE_BUCKET ?? 'products'
+
+  const urls: string[] = []
+  for (const row of (data || [])) {
+    try {
+      // common column names
+      const candidates = [row.image_url, row.url, row.path, row.filename, row.filepath, row.key]
+      const first = candidates.find((c) => typeof c === 'string' && c.length > 0)
+
+      if (!first) continue
+
+      if (/^https?:\/\//i.test(first)) {
+        urls.push(first)
+        continue
+      }
+
+      // treat as storage path and get public url
+      const publicRes = supabase.storage.from(bucket).getPublicUrl(first)
+      if (publicRes && publicRes.data && publicRes.data.publicUrl) urls.push(publicRes.data.publicUrl)
+      else urls.push(first)
+    } catch (e) {
+      console.error('Error resolving product image row to URL', row, e)
+    }
+  }
+
+  return urls
+}
+
 /* ---------- USER SESSIONS ---------- */
 export async function getUserSessions(userId?: string) {
   const supabase = createClient()

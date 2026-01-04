@@ -43,6 +43,15 @@ const ShopWithSidebar = () => {
     }
   };
 
+  // close sidebar on Escape for better mobile UX
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && productSidebar) setProductSidebar(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [productSidebar])
+
   const options = [
     { label: "Latest Products", value: "0" },
     { label: "Best Selling", value: "1" },
@@ -217,6 +226,14 @@ const ShopWithSidebar = () => {
                 </div>
               </form>
             </div>
+            {/* overlay for mobile when sidebar is open */}
+            {productSidebar && (
+              <div
+                className="fixed inset-0 bg-black/40 z-40 xl:hidden"
+                onClick={() => setProductSidebar(false)}
+                aria-hidden
+              />
+            )}
             {/* // <!-- Sidebar End --> */}
 
             {/* // <!-- Content Start --> */}

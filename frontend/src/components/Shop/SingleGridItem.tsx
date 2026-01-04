@@ -64,10 +64,10 @@ const SingleGridItem = ({ item }: { item: Product }) => {
     <div className="group">
       <div className="relative overflow-hidden flex items-center justify-center rounded-lg bg-white shadow-1 min-h-[270px] mb-4">
         <Image
-          src={item.imgs?.previews?.[0] || "/images/hero/hero-01.png"}
+          src={item.imgs?.previews?.[0] }
           alt="product"
-          width={100}
-          height={100}
+          width={150}
+          height={150}
         />
 
 
