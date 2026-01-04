@@ -175,6 +175,19 @@ export async function getProductsPaginated(params?: {
       }
     }
   })
+
+  // attach ratings
+  await Promise.all(items.map(async (it: any) => {
+    try {
+      const ratingData = await getProductAverageRating(it.id);
+      it.rating = ratingData.average;
+      it.ratingCount = ratingData.count;
+    } catch (e) {
+      it.rating = 0;
+      it.ratingCount = 0;
+    }
+  }));
+
   return { items, total: count ?? 0 }
 }
 
@@ -201,6 +214,38 @@ export async function getProductAverageRating(productid: number) {
     average: Number(average.toFixed(1)), 
     count: data.length 
   };
+}
+
+export async function getTopReviews(limit: number = 5) {
+  const supabase = createClient()
+
+  const { data, error } = await supabase
+    .from('Review')
+    .select(`
+      rating,
+      content,
+      User (
+        name
+      )
+    `)
+    .order('rating', { ascending: false })
+    .limit(limit)
+
+  if (error) {
+    console.error('Error fetching top reviews:', error)
+    return []
+  }
+
+  // Map to Testimonial type
+  const testimonials = (data || []).map((r: any) => ({
+    review: r.content || 'No review text available.',
+    authorName: r.User?.name || 'Anonymous',
+    authorRole: 'Customer',
+    authorImg: '/images/users/user-01.jpg', // default image
+    rating: r.rating
+  }))
+
+  return testimonials
 }
 
 // return a map of category id -> product count

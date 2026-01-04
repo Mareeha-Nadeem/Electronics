@@ -1,7 +1,7 @@
 "use client";
 import { Swiper, SwiperSlide } from "swiper/react";
-import { useCallback, useRef } from "react";
-import testimonialsData from "./testimonialsData";
+import { useCallback, useRef, useState, useEffect } from "react";
+import { getTopReviews } from "@/utils/actions";
 import Image from "next/image";
 
 // Import Swiper styles
@@ -11,6 +11,23 @@ import SingleItem from "./SingleItem";
 
 const Testimonials = () => {
   const sliderRef = useRef(null);
+  const [testimonials, setTestimonials] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchTestimonials = async () => {
+      try {
+        const data = await getTopReviews(5);
+        setTestimonials(data);
+      } catch (error) {
+        console.error("Error fetching testimonials:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTestimonials();
+  }, []);
 
   const handlePrev = useCallback(() => {
     if (!sliderRef.current) return;
@@ -102,11 +119,17 @@ const Testimonials = () => {
                 },
               }}
             >
-              {testimonialsData.map((item, key) => (
-                <SwiperSlide key={key}>
-                  <SingleItem testimonial={item} />
+              {loading ? (
+                <SwiperSlide>
+                  <div className="text-center py-10">Loading testimonials...</div>
                 </SwiperSlide>
-              ))}
+              ) : (
+                testimonials.map((item, key) => (
+                  <SwiperSlide key={key}>
+                    <SingleItem testimonial={item} />
+                  </SwiperSlide>
+                ))
+              )}
             </Swiper>
           </div>
         </div>
