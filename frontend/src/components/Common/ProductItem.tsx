@@ -18,6 +18,16 @@ const ProductItem = ({ item }: { item: Product }) => {
 
   // update the QuickView state
   const handleQuickViewUpdate = () => {
+    // Update recently viewed in localStorage
+    const recentlyViewed = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
+    // Remove if already exists
+    const filtered = recentlyViewed.filter((id: number) => id !== item.id);
+    // Add to top
+    filtered.unshift(item.id);
+    // Limit to 10
+    const limited = filtered.slice(0, 10);
+    localStorage.setItem('recentlyViewed', JSON.stringify(limited));
+
     dispatch(updateQuickView({ ...item }));
   };
 
