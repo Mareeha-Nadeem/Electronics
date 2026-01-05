@@ -61,7 +61,7 @@ const Hero = () => {
                 <div className="flex items-center gap-14">
                   <div>
                     <h2 className="max-w-[153px] font-semibold text-dark text-xl mb-20">
-                      <a href="#"> Wireless Headphone </a>
+                      <a href="#"> Instant pot Electric Cooker </a>
                     </h2>
 
                     <div>
@@ -70,10 +70,10 @@ const Hero = () => {
                       </p>
                       <span className="flex items-center gap-3">
                         <span className="font-medium text-heading-5 text-red">
-                          $699
+                          PKR 17999
                         </span>
                         <span className="font-medium text-2xl text-dark-4 line-through">
-                          $999
+                          PKR 24999
                         </span>
                       </span>
                     </div>
@@ -83,8 +83,8 @@ const Hero = () => {
                     <Image
                       src="/images/hero/hero-01.png"
                       alt="mobile image"
-                      width={123}
-                      height={161}
+                      width={400}
+                      height={400}
                     />
                   </div>
                 </div>

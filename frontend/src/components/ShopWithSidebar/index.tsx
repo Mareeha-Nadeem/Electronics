@@ -112,6 +112,13 @@ const ShopWithSidebar = () => {
         const parsed = Number(catParam)
         if (!Number.isNaN(parsed)) setSelectedCategoryId(parsed)
       }
+
+      // support categoryName query for deep links (case-insensitive)
+      const catNameParam = searchParams.get('categoryName')
+      if (catNameParam) {
+        const match = data.find((c: any) => c.name.toLowerCase() === catNameParam.toLowerCase())
+        if (match) setSelectedCategoryId(match.id)
+      }
     }
 
     loadCategories();
@@ -129,6 +136,12 @@ const ShopWithSidebar = () => {
     const latest = searchParams.get('search') ?? "";
     setSearchTerm(latest);
     setCurrentPage(1);
+
+    const catNameParam = searchParams.get('categoryName');
+    if (catNameParam && categories.length > 0) {
+      const match = categories.find((c: any) => c.name.toLowerCase() === catNameParam.toLowerCase());
+      if (match) setSelectedCategoryId(match.id);
+    }
   }, [searchParams]);
 
   useEffect(() => {
