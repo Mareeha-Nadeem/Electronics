@@ -123,6 +123,7 @@ export async function getProductsPaginated(params?: {
   subcategoryId?: number;
   minPrice?: number;
   maxPrice?: number;
+  searchTerm?: string;
 }) {
   const supabase = createClient()
 
@@ -137,6 +138,15 @@ export async function getProductsPaginated(params?: {
   if (params?.subcategoryId) query = query.eq('subcategoryid', params.subcategoryId)
   if (params?.minPrice) query = query.gte('price', params.minPrice)
   if (params?.maxPrice) query = query.lte('price', params.maxPrice)
+  if (params?.searchTerm) {
+    const term = params.searchTerm.trim()
+    if (term.length > 0) {
+      // search across common textual fields
+      const like = `%${term}%`
+      // Product table has "name" as primary text column
+      query = query.ilike('name', like)
+    }
+  }
 
   query = query.range(from, to)
 
@@ -189,6 +199,32 @@ export async function getProductsPaginated(params?: {
   }));
 
   return { items, total: count ?? 0 }
+}
+
+// quick search helper for autosuggest
+export async function searchProducts(term: string, limit: number = 5) {
+  const supabase = createClient()
+  const cleaned = term.trim()
+  if (!cleaned) return []
+
+  const like = `%${cleaned}%`
+  const { data, error } = await supabase
+    .from('Product')
+    .select('*')
+    .ilike('name', like)
+    .limit(limit)
+
+  if (error) {
+    console.error('Error searching products:', error?.message ?? error)
+    return []
+  }
+
+  return (data || []).map((p: any) => ({
+    id: p.id,
+    title: p.title ?? p.name ?? '',
+    price: p.price ?? 0,
+    imgs: p.imgs ?? p.images ?? undefined,
+  }))
 }
 
 

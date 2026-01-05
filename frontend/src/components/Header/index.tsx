@@ -16,7 +16,8 @@ import { AppDispatch } from "@/redux/store";
 import { useCartModalContext } from "@/app/context/CartSidebarModalContext";
 import Image from "next/image";
 import { createClient } from "@/utils/supabase/client"; // client version
-import { getCategories } from "@/utils/actions";
+import { getCategories, searchProducts } from "@/utils/actions";
+import { useRouter } from "next/navigation";
 const Header = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -25,10 +26,16 @@ const Header = () => {
   const [options, setOptions] = useState([
   { label: "All Categories", value: "0" }
 ]);
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
   const { openCartModal } = useCartModalContext();
   const dispatch = useDispatch<AppDispatch>();
   const totalPrice = useSelector(selectTotalPrice);
   const totalQuantity = useSelector(selectTotalQuantity);
+  const router = useRouter();
+  const [debounceTimer, setDebounceTimer] = useState<NodeJS.Timeout | null>(null);
+  const [searchReqId, setSearchReqId] = useState(0);
 
   useEffect(() => {
     // hydrate cart from Supabase for header badge/amount
@@ -73,6 +80,58 @@ const Header = () => {
     });
   }, []);
 
+  useEffect(() => {
+    // close suggestions on outside scroll
+    const close = () => setShowSuggestions(false);
+    window.addEventListener("scroll", close);
+    return () => window.removeEventListener("scroll", close);
+  }, []);
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setSearchQuery(value);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (value.trim().length < 1) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const reqId = searchReqId + 1;
+      setSearchReqId(reqId);
+      try {
+        setSearchLoading(true);
+        const results = await searchProducts(value.trim(), 6);
+        // only apply if this is the latest request
+        setSuggestions((current) => (reqId === searchReqId + 1 ? results : current));
+        if (reqId === searchReqId + 1) {
+          setShowSuggestions(true);
+        }
+      } catch (err) {
+        console.error("search error", err);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 120);
+    setDebounceTimer(timer);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const term = searchQuery.trim();
+    if (term.length === 0) return;
+    const searchUrl = `/shop-with-sidebar?search=${encodeURIComponent(term)}`;
+    router.push(searchUrl);
+    setNavigationOpen(false);
+    setShowSuggestions(false);
+  };
+
+  const handleSearchFocus = () => {
+    if (searchQuery.trim().length >= 1) {
+      setShowSuggestions(true);
+    }
+  };
+
   const handleOpenCartModal = () => {
     openCartModal();
   };
@@ -105,7 +164,7 @@ const Header = () => {
             </Link>
 
             <div className="max-w-[475px] w-full">
-              <form>
+              <form onSubmit={handleSearchSubmit}>
                 <div className="flex items-center">
                   <CustomSelect options={options} />
 
@@ -113,7 +172,8 @@ const Header = () => {
                     {/* <!-- divider --> */}
                     <span className="absolute left-0 top-1/2 -translate-y-1/2 inline-block w-px h-5.5 bg-gray-4"></span>
                     <input
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={handleSearchChange}
+                      onFocus={handleSearchFocus}
                       value={searchQuery}
                       type="search"
                       name="search"
@@ -126,6 +186,7 @@ const Header = () => {
                     <button
                       id="search-btn"
                       aria-label="Search"
+                      type="submit"
                       className="flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 ease-in duration-200 hover:text-blue"
                     >
                       <svg
@@ -142,6 +203,35 @@ const Header = () => {
                         />
                       </svg>
                     </button>
+
+                    {showSuggestions && (
+                      <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-gray-3 rounded-md shadow-sm max-h-64 overflow-y-auto">
+                        {searchLoading ? (
+                          <div className="px-4 py-3 text-sm text-gray-500">Searching…</div>
+                        ) : suggestions.length > 0 ? (
+                          suggestions.map((s: any) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                setSearchQuery(s.title);
+                                router.push(`/shop-with-sidebar?search=${encodeURIComponent(s.title)}`);
+                                setShowSuggestions(false);
+                                setNavigationOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm flex items-center gap-2"
+                            >
+                              <svg className="text-gray-500" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M10.5 3C6.358 3 3 6.358 3 10.5C3 14.642 6.358 18 10.5 18C12.2463 18 13.8515 17.3794 15.125 16.3438L19.7812 21L21 19.7812L16.3438 15.125C17.3794 13.8515 18 12.2463 18 10.5C18 6.358 14.642 3 10.5 3ZM10.5 5C13.533 5 16 7.467 16 10.5C16 13.533 13.533 16 10.5 16C7.467 16 5 13.533 5 10.5C5 7.467 7.467 5 10.5 5Z" fill="currentColor" />
+                              </svg>
+                              <span>{s.title}</span>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-4 py-3 text-sm text-gray-500">No quick matches. Press Enter to search all.</div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </form>
