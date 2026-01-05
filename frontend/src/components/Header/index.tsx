@@ -4,9 +4,15 @@ import Link from "next/link";
 import CustomSelect from "./CustomSelect";
 import { menuData } from "./menuData";
 import Dropdown from "./Dropdown";
-import { useAppSelector } from "@/redux/store";
 import { useSelector } from "react-redux";
-import { selectTotalPrice } from "@/redux/features/cart-slice";
+import {
+  selectTotalPrice,
+  selectTotalQuantity,
+} from "@/redux/features/cart-slice";
+import { getCartItems } from "@/utils/actions";
+import { setCartItems } from "@/redux/features/cart-slice";
+import { useDispatch } from "react-redux";
+import { AppDispatch } from "@/redux/store";
 import { useCartModalContext } from "@/app/context/CartSidebarModalContext";
 import Image from "next/image";
 import { createClient } from "@/utils/supabase/client"; // client version
@@ -20,10 +26,28 @@ const Header = () => {
   { label: "All Categories", value: "0" }
 ]);
   const { openCartModal } = useCartModalContext();
-  const product = useAppSelector((state) => state.cartReducer.items);
+  const dispatch = useDispatch<AppDispatch>();
   const totalPrice = useSelector(selectTotalPrice);
+  const totalQuantity = useSelector(selectTotalQuantity);
 
   useEffect(() => {
+    // hydrate cart from Supabase for header badge/amount
+    (async () => {
+      try {
+        const items = await getCartItems();
+        const normalized = items.map((i: any) => ({
+          id: i.productId ?? i.id ?? i.cartId,
+          title: i.title,
+          price: i.price,
+          quantity: i.quantity,
+          image: i.image,
+        }));
+        dispatch(setCartItems(normalized));
+      } catch (e) {
+        console.error("Failed to load cart", e);
+      }
+    })();
+
     const supabase = createClient();
     const fetchSession = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -256,7 +280,7 @@ const Header = () => {
                     </svg>
 
                     <span className="flex items-center justify-center font-medium text-2xs absolute -right-2 -top-2.5 bg-blue w-4.5 h-4.5 rounded-full text-white">
-                      {product.length}
+                      {totalQuantity}
                     </span>
                   </span>
 
@@ -265,7 +289,7 @@ const Header = () => {
                       cart
                     </span>
                     <p className="font-medium text-custom-sm text-dark">
-                      PKR {totalPrice}
+                      PKR {new Intl.NumberFormat("en-PK").format(totalPrice)}
                     </p>
                   </div>
                 </button>

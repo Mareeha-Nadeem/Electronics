@@ -441,6 +441,17 @@ export async function removeFromCart(productId: number) {
     .eq('userid', user.id)
     .eq('productid', productId)
 }
+
+export async function removeFromCartById(cartId: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .delete()
+    .eq('id', cartId)
+}
 export async function updateCartQuantity(productId: number, quantity: number) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -451,6 +462,17 @@ export async function updateCartQuantity(productId: number, quantity: number) {
     .update({ quantity })
     .eq('userid', user.id)
     .eq('productid', productId)
+}
+
+export async function updateCartQuantityById(cartId: number, quantity: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .update({ quantity })
+    .eq('id', cartId)
 }
 
 

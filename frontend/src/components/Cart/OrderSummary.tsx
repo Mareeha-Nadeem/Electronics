@@ -3,9 +3,9 @@ import { useAppSelector } from "@/redux/store";
 import React from "react";
 import { useSelector } from "react-redux";
 
-const OrderSummary = () => {
-  const cartItems = useAppSelector((state) => state.cartReducer.items);
-  const totalPrice = useSelector(selectTotalPrice);
+const OrderSummary = ({ cartItems = [] }) => {
+  // Calculate total price from cart items
+  const totalPrice = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
   return (
     <div className="lg:max-w-[455px] w-full">
@@ -34,7 +34,7 @@ const OrderSummary = () => {
               </div>
               <div>
                 <p className="text-dark text-right">
-                  PKR {item.discountedPrice * item.quantity}
+                  PKR {item.price * item.quantity}
                 </p>
               </div>
             </div>

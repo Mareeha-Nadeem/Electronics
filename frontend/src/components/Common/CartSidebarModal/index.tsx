@@ -2,21 +2,53 @@
 import React, { useEffect, useState } from "react";
 
 import { useCartModalContext } from "@/app/context/CartSidebarModalContext";
-import {
-  removeItemFromCart,
-  selectTotalPrice,
-} from "@/redux/features/cart-slice";
-import { useAppSelector } from "@/redux/store";
-import { useSelector } from "react-redux";
+import { setCartItems } from "@/redux/features/cart-slice";
+import { useDispatch, useSelector } from "react-redux";
+import { AppDispatch } from "@/redux/store";
 import SingleItem from "./SingleItem";
 import Link from "next/link";
 import EmptyCart from "./EmptyCart";
+import { getCartItems } from "@/utils/actions";
 
 const CartSidebarModal = () => {
   const { isCartModalOpen, closeCartModal } = useCartModalContext();
-  const cartItems = useAppSelector((state) => state.cartReducer.items);
+  const dispatch = useDispatch<AppDispatch>();
+  const cartItems = useSelector((state: any) => state.cartReducer.items);
+  const [loading, setLoading] = useState(false);
 
-  const totalPrice = useSelector(selectTotalPrice);
+  // Calculate total price from cart items
+  const totalPrice = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+  // Fetch cart items from Supabase
+  const fetchCartItems = async () => {
+    try {
+      setLoading(true);
+      const items = await getCartItems();
+      const normalized = items.map((i: any) => ({
+        id: i.productId ?? i.id ?? i.cartId,
+        title: i.title,
+        price: i.price,
+        quantity: i.quantity,
+        image: i.image,
+      }));
+      dispatch(setCartItems(normalized));
+    } catch (error) {
+      console.error('Error fetching cart items:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isCartModalOpen) {
+      fetchCartItems();
+    }
+  }, [isCartModalOpen]);
+
+  // keep header badge in sync even when modal closed (on mount)
+  useEffect(() => {
+    fetchCartItems();
+  }, []);
 
   useEffect(() => {
     // closing modal while clicking outside
@@ -82,7 +114,7 @@ const CartSidebarModal = () => {
                   <SingleItem
                     key={key}
                     item={item}
-                    removeItemFromCart={removeItemFromCart}
+                    onRemove={fetchCartItems}
                   />
                 ))
               ) : (
