@@ -54,12 +54,41 @@ const ShopWithSidebar = () => {
     return () => window.removeEventListener("keydown", onKey)
   }, [productSidebar])
 
+  const SORT_ALPHA = "4";
+  const SORT_ALPHA_DESC = "5";
   const options = [
     { label: "Latest Products", value: "0" },
     { label: "Best Selling", value: "1" },
     { label: "Old Products", value: "2" },
     { label: "Recently Viewed", value: "3" },
+    { label: "Alphabetical (A–Z)", value: SORT_ALPHA },
+    { label: "Alphabetical (Z–A)", value: SORT_ALPHA_DESC },
   ];
+
+  // stable merge sort for predictable alphabetical ordering
+  const mergeSortProducts = (list: any[], direction: "asc" | "desc" = "asc"): any[] => {
+    if (!list || list.length <= 1) return list ?? [];
+    const mid = Math.floor(list.length / 2);
+    const left = mergeSortProducts(list.slice(0, mid), direction);
+    const right = mergeSortProducts(list.slice(mid), direction);
+    const merged: any[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < left.length && j < right.length) {
+      const a = left[i]?.title ?? "";
+      const b = right[j]?.title ?? "";
+      const cmp = a.localeCompare(b, undefined, { sensitivity: "base" });
+      const takeLeft = direction === "asc" ? cmp <= 0 : cmp >= 0;
+      if (takeLeft) {
+        merged.push(left[i]);
+        i++;
+      } else {
+        merged.push(right[j]);
+        j++;
+      }
+    }
+    return merged.concat(left.slice(i)).concat(right.slice(j));
+  };
 
 
 
@@ -150,7 +179,14 @@ const ShopWithSidebar = () => {
         maxPrice: priceRange.max !== 200000 ? priceRange.max : undefined,
       })
 
-      setProducts(res.items)
+      const sortedItems =
+        selectedFilter === SORT_ALPHA
+          ? mergeSortProducts(res.items, "asc")
+          : selectedFilter === SORT_ALPHA_DESC
+            ? mergeSortProducts(res.items, "desc")
+            : res.items;
+
+      setProducts(sortedItems)
       setTotalItems(res.total)
     }
 
