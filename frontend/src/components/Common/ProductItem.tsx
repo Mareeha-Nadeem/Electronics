@@ -10,25 +10,47 @@ import { updateproductDetails } from "@/redux/features/product-details";
 import { useDispatch } from "react-redux";
 import { AppDispatch } from "@/redux/store";
 import Link from "next/link";
+import { addToCart } from "@/utils/actions";
 
 const ProductItem = ({ item }: { item: Product }) => {
   const { openModal } = useModalContext();
 
   const dispatch = useDispatch<AppDispatch>();
+  const [isAddingToCart, setIsAddingToCart] = React.useState(false);
 
   // update the QuickView state
   const handleQuickViewUpdate = () => {
+    // Update recently viewed in localStorage
+    const recentlyViewed = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
+    // Remove if already exists
+    const filtered = recentlyViewed.filter((id: number) => id !== item.id);
+    // Add to top
+    filtered.unshift(item.id);
+    // Limit to 10
+    const limited = filtered.slice(0, 10);
+    localStorage.setItem('recentlyViewed', JSON.stringify(limited));
+
     dispatch(updateQuickView({ ...item }));
   };
 
   // add to cart
-  const handleAddToCart = () => {
-    dispatch(
-      addItemToCart({
-        ...item,
-        quantity: 1,
-      })
-    );
+  const handleAddToCart = async () => {
+    try {
+      setIsAddingToCart(true);
+      await addToCart(item.id, 1);
+      // Also update Redux for local state
+      dispatch(
+        addItemToCart({
+          ...item,
+          quantity: 1,
+        })
+      );
+    } catch (error) {
+      console.error('Error adding to cart:', error);
+      // You might want to show a toast notification here
+    } finally {
+      setIsAddingToCart(false);
+    }
   };
 
   const handleItemToWishList = () => {
@@ -85,9 +107,10 @@ const ProductItem = ({ item }: { item: Product }) => {
 
           <button
             onClick={() => handleAddToCart()}
-            className="inline-flex font-medium text-custom-sm py-[7px] px-5 rounded-[5px] bg-blue text-white ease-out duration-200 hover:bg-blue-dark"
+            disabled={isAddingToCart}
+            className="inline-flex font-medium text-custom-sm py-[7px] px-5 rounded-[5px] bg-blue text-white ease-out duration-200 hover:bg-blue-dark disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Add to cart
+            {isAddingToCart ? 'Adding...' : 'Add to cart'}
           </button>
 
           <button

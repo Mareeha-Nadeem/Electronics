@@ -24,7 +24,9 @@ const ShopWithSidebar = () => {
   const [perPage, setPerPage] = useState(9)
   const [totalItems, setTotalItems] = useState(0)
   const [selectedFilter, setSelectedFilter] = useState<string>("0")
+  const [searchTerm, setSearchTerm] = useState<string>("")
   const searchParams = useSearchParams()
+  const [isLoading, setIsLoading] = useState(false)
   const resetFilters = async () => {
     setSelectedCategoryId(null);
     setSelectedSubcategoryId(null);
@@ -54,12 +56,41 @@ const ShopWithSidebar = () => {
     return () => window.removeEventListener("keydown", onKey)
   }, [productSidebar])
 
+  const SORT_ALPHA = "4";
+  const SORT_ALPHA_DESC = "5";
   const options = [
     { label: "Latest Products", value: "0" },
     { label: "Best Selling", value: "1" },
     { label: "Old Products", value: "2" },
     { label: "Recently Viewed", value: "3" },
+    { label: "Alphabetical (A–Z)", value: SORT_ALPHA },
+    { label: "Alphabetical (Z–A)", value: SORT_ALPHA_DESC },
   ];
+
+  // stable merge sort for predictable alphabetical ordering
+  const mergeSortProducts = (list: any[], direction: "asc" | "desc" = "asc"): any[] => {
+    if (!list || list.length <= 1) return list ?? [];
+    const mid = Math.floor(list.length / 2);
+    const left = mergeSortProducts(list.slice(0, mid), direction);
+    const right = mergeSortProducts(list.slice(mid), direction);
+    const merged: any[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < left.length && j < right.length) {
+      const a = left[i]?.title ?? "";
+      const b = right[j]?.title ?? "";
+      const cmp = a.localeCompare(b, undefined, { sensitivity: "base" });
+      const takeLeft = direction === "asc" ? cmp <= 0 : cmp >= 0;
+      if (takeLeft) {
+        merged.push(left[i]);
+        i++;
+      } else {
+        merged.push(right[j]);
+        j++;
+      }
+    }
+    return merged.concat(left.slice(i)).concat(right.slice(j));
+  };
 
 
 
@@ -81,6 +112,13 @@ const ShopWithSidebar = () => {
         const parsed = Number(catParam)
         if (!Number.isNaN(parsed)) setSelectedCategoryId(parsed)
       }
+
+      // support categoryName query for deep links (case-insensitive)
+      const catNameParam = searchParams.get('categoryName')
+      if (catNameParam) {
+        const match = data.find((c: any) => c.name.toLowerCase() === catNameParam.toLowerCase())
+        if (match) setSelectedCategoryId(match.id)
+      }
     }
 
     loadCategories();
@@ -88,7 +126,23 @@ const ShopWithSidebar = () => {
     // initialize filter from query param
     const filterParam = searchParams.get('filter')
     if (filterParam) setSelectedFilter(filterParam)
+
+      const searchParam = searchParams.get('search')
+      if (searchParam) setSearchTerm(searchParam)
   }, []);
+
+  // react to client-side navigation changes in querystring (e.g. header search)
+  useEffect(() => {
+    const latest = searchParams.get('search') ?? "";
+    setSearchTerm(latest);
+    setCurrentPage(1);
+
+    const catNameParam = searchParams.get('categoryName');
+    if (catNameParam && categories.length > 0) {
+      const match = categories.find((c: any) => c.name.toLowerCase() === catNameParam.toLowerCase());
+      if (match) setSelectedCategoryId(match.id);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     console.log("selectedCategoryId changed:", selectedCategoryId);
@@ -118,49 +172,62 @@ const ShopWithSidebar = () => {
   // fetch products for current page + filters
   useEffect(() => {
     async function fetchPage() {
-      // if Recently Viewed filter selected, read from localStorage (client-only)
-      if (selectedFilter === "3") {
-        try {
-          const recent = getRecentlyViewedProducts();
-          const total = recent.length;
-          setTotalItems(total);
-          const from = (currentPage - 1) * perPage;
-          const sliced = recent.slice(from, from + perPage);
-          // ensure shape similar to server items
-          setProducts(sliced.map((p: any) => ({
-            id: p.id,
-            title: p.title ?? `Product ${p.id}`,
-            price: p.price ?? 0,
-            imgs: p.imgs ?? { previews: ["/images/noimage.png"] },
-          })));
-        } catch (e) {
-          console.error("Error loading recently viewed products", e);
-          setProducts([]);
-          setTotalItems(0);
+      setIsLoading(true)
+      try {
+        // if Recently Viewed filter selected, read from localStorage (client-only)
+        if (selectedFilter === "3") {
+          try {
+            const recent = getRecentlyViewedProducts();
+            const total = recent.length;
+            setTotalItems(total);
+            const from = (currentPage - 1) * perPage;
+            const sliced = recent.slice(from, from + perPage);
+            // ensure shape similar to server items
+            setProducts(sliced.map((p: any) => ({
+              id: p.id,
+              title: p.title ?? `Product ${p.id}`,
+              price: p.price ?? 0,
+              imgs: p.imgs ?? { previews: ["/images/noimage.png"] },
+            })));
+          } catch (e) {
+            console.error("Error loading recently viewed products", e);
+            setProducts([]);
+            setTotalItems(0);
+          }
+          return;
         }
-        return;
+
+        const res = await getProductsPaginated({
+          page: currentPage,
+          limit: perPage,
+          categoryId: selectedCategoryId ?? undefined,
+          subcategoryId: selectedSubcategoryId ?? undefined,
+          minPrice: priceRange.min !== 0 ? priceRange.min : undefined,
+          maxPrice: priceRange.max !== 200000 ? priceRange.max : undefined,
+          searchTerm,
+        })
+
+        const sortedItems =
+          selectedFilter === SORT_ALPHA
+            ? mergeSortProducts(res.items, "asc")
+            : selectedFilter === SORT_ALPHA_DESC
+              ? mergeSortProducts(res.items, "desc")
+              : res.items;
+
+        setProducts(sortedItems)
+        setTotalItems(res.total)
+      } finally {
+        setIsLoading(false)
       }
-
-      const res = await getProductsPaginated({
-        page: currentPage,
-        limit: perPage,
-        categoryId: selectedCategoryId ?? undefined,
-        subcategoryId: selectedSubcategoryId ?? undefined,
-        minPrice: priceRange.min !== 0 ? priceRange.min : undefined,
-        maxPrice: priceRange.max !== 200000 ? priceRange.max : undefined,
-      })
-
-      setProducts(res.items)
-      setTotalItems(res.total)
     }
 
     fetchPage()
-  }, [currentPage, perPage, selectedCategoryId, selectedSubcategoryId, priceRange, selectedFilter])
+  }, [currentPage, perPage, selectedCategoryId, selectedSubcategoryId, priceRange, selectedFilter, searchTerm])
 
   // when filters change, reset to first page
   useEffect(() => {
     setCurrentPage(1)
-  }, [selectedCategoryId, selectedSubcategoryId, priceRange])
+  }, [selectedCategoryId, selectedSubcategoryId, priceRange, searchTerm])
 
   const totalPages = Math.max(1, Math.ceil(totalItems / perPage))
   const showingStart = totalItems === 0 ? 0 : (currentPage - 1) * perPage + 1
@@ -365,12 +432,39 @@ const ShopWithSidebar = () => {
                   : "flex flex-col gap-7.5"
                   }`}
               >
-                {products.map((item, key) =>
-                  productStyle === "grid" ? (
-                    <SingleGridItem item={item} key={key} />
-                  ) : (
-                    <SingleListItem item={item} key={key} />
+                {isLoading ? (
+                  <p className="col-span-full text-center text-gray-500 py-8">Searching products…</p>
+                ) : products.length > 0 ? (
+                  products.map((item, key) =>
+                    productStyle === "grid" ? (
+                      <SingleGridItem item={item} key={key} />
+                    ) : (
+                      <SingleListItem item={item} key={key} />
+                    )
                   )
+                ) : (
+                    <div className="col-span-full bg-white rounded-lg border border-dashed border-gray-300 p-6 text-center">
+                    <p className="text-dark font-medium mb-2">No products found for "{searchTerm || "your query"}"</p>
+                    <p className="text-gray-600 text-sm mb-4">Try these categories:</p>
+                    <div className="flex flex-wrap gap-2 justify-center">
+                      {categories.slice(0, 6).map((c: any) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategoryId(c.id);
+                            setSelectedSubcategoryId(null);
+                            setSearchTerm("");
+                            setCurrentPage(1);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="px-3 py-1 rounded-full border border-gray-300 text-sm hover:bg-blue hover:text-white"
+                        >
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
               {/* <!-- Products Grid Tab Content End --> */}

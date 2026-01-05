@@ -7,27 +7,52 @@ import {
 } from "@/redux/features/cart-slice";
 
 import Image from "next/image";
+import { removeFromCartById, updateCartQuantityById } from "@/utils/actions";
 
-const SingleItem = ({ item }) => {
+const SingleItem = ({ item, onUpdate }) => {
   const [quantity, setQuantity] = useState(item.quantity);
+  const [updating, setUpdating] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
 
-  const handleRemoveFromCart = () => {
-    dispatch(removeItemFromCart(item.id));
+  const handleRemoveFromCart = async () => {
+    try {
+      await removeFromCartById(item.cartId);
+      onUpdate(); // Refresh cart items
+    } catch (error) {
+      console.error('Error removing from cart:', error);
+    }
   };
 
-  const handleIncreaseQuantity = () => {
-    setQuantity(quantity + 1);
-    dispatch(updateCartItemQuantity({ id: item.id, quantity: quantity + 1 }));
+  const handleIncreaseQuantity = async () => {
+    const newQuantity = quantity + 1;
+    setQuantity(newQuantity);
+    try {
+      setUpdating(true);
+      await updateCartQuantityById(item.cartId, newQuantity);
+      onUpdate(); // Refresh cart items
+    } catch (error) {
+      console.error('Error updating quantity:', error);
+      setQuantity(quantity); // Revert on error
+    } finally {
+      setUpdating(false);
+    }
   };
 
-  const handleDecreaseQuantity = () => {
+  const handleDecreaseQuantity = async () => {
     if (quantity > 1) {
-      setQuantity(quantity - 1);
-      dispatch(updateCartItemQuantity({ id: item.id, quantity: quantity - 1 }));
-    } else {
-      return;
+      const newQuantity = quantity - 1;
+      setQuantity(newQuantity);
+      try {
+        setUpdating(true);
+        await updateCartQuantityById(item.cartId, newQuantity);
+        onUpdate(); // Refresh cart items
+      } catch (error) {
+        console.error('Error updating quantity:', error);
+        setQuantity(quantity); // Revert on error
+      } finally {
+        setUpdating(false);
+      }
     }
   };
 
@@ -37,7 +62,7 @@ const SingleItem = ({ item }) => {
         <div className="flex items-center justify-between gap-5">
           <div className="w-full flex items-center gap-5.5">
             <div className="flex items-center justify-center rounded-[5px] bg-gray-2 max-w-[80px] w-full h-17.5">
-              <Image width={200} height={200} src={item.imgs?.thumbnails[0]} alt="product" />
+              <Image width={200} height={200} src={item.image} alt="product" />
             </div>
 
             <div>
@@ -50,7 +75,7 @@ const SingleItem = ({ item }) => {
       </div>
 
       <div className="min-w-[180px]">
-        <p className="text-dark">PKR {item.discountedPrice}</p>
+        <p className="text-dark">PKR {item.price}</p>
       </div>
 
       <div className="min-w-[275px]">
@@ -106,7 +131,7 @@ const SingleItem = ({ item }) => {
       </div>
 
       <div className="min-w-[200px]">
-        <p className="text-dark">PKR {item.discountedPrice * quantity}</p>
+        <p className="text-dark">PKR {item.price * quantity}</p>
       </div>
 
       <div className="min-w-[50px] flex justify-end">

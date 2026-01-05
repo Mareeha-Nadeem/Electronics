@@ -1,14 +1,44 @@
 "use client";
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Discount from "./Discount";
 import OrderSummary from "./OrderSummary";
-import { useAppSelector } from "@/redux/store";
 import SingleItem from "./SingleItem";
 import Breadcrumb from "../Common/Breadcrumb";
 import Link from "next/link";
+import { getCartItems } from "@/utils/actions";
+import { useDispatch } from "react-redux";
+import { AppDispatch } from "@/redux/store";
+import { setCartItems as setCartItemsAction } from "@/redux/features/cart-slice";
 
 const Cart = () => {
-  const cartItems = useAppSelector((state) => state.cartReducer.items);
+  const dispatch = useDispatch<AppDispatch>();
+  const [cartItems, setCartItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Fetch cart items from Supabase
+  const fetchCartItems = async () => {
+    try {
+      setLoading(true);
+      const items = await getCartItems();
+      setCartItems(items);
+      const normalized = items.map((i: any) => ({
+        id: i.productId ?? i.id ?? i.cartId,
+        title: i.title,
+        price: i.price,
+        quantity: i.quantity,
+        image: i.image,
+      }));
+      dispatch(setCartItemsAction(normalized));
+    } catch (error) {
+      console.error('Error fetching cart items:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCartItems();
+  }, []);
 
   return (
     <>
@@ -17,7 +47,15 @@ const Cart = () => {
         <Breadcrumb title={"Cart"} pages={["Cart"]} />
       </section>
       {/* <!-- ===== Breadcrumb Section End ===== --> */}
-      {cartItems.length > 0 ? (
+      {loading ? (
+        <section className="overflow-hidden py-20 bg-gray-2">
+          <div className="max-w-[1170px] w-full mx-auto px-4 sm:px-8 xl:px-0">
+            <div className="text-center">
+              <p>Loading cart...</p>
+            </div>
+          </div>
+        </section>
+      ) : cartItems.length > 0 ? (
         <section className="overflow-hidden py-20 bg-gray-2">
           <div className="max-w-[1170px] w-full mx-auto px-4 sm:px-8 xl:px-0">
             <div className="flex flex-wrap items-center justify-between gap-5 mb-7.5">
@@ -54,7 +92,7 @@ const Cart = () => {
                   {/* <!-- cart item --> */}
                   {cartItems.length > 0 &&
                     cartItems.map((item, key) => (
-                      <SingleItem item={item} key={key} />
+                      <SingleItem item={item} key={key} onUpdate={fetchCartItems} />
                     ))}
                 </div>
               </div>
@@ -62,7 +100,7 @@ const Cart = () => {
 
             <div className="flex flex-col lg:flex-row gap-7.5 xl:gap-11 mt-9">
               <Discount />
-              <OrderSummary />
+              <OrderSummary cartItems={cartItems} />
             </div>
           </div>
         </section>

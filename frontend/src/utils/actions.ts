@@ -4,14 +4,14 @@ import { createClient } from '@/utils/supabase/client'
 
 /* ---------- AUTH ---------- */
 export async function logout() {
-  const supabase = createClient()
+  const supabase = await createClient()
   await supabase.auth.signOut()
   window.location.href = '/signin'
 }
 
 /* ---------- CATEGORY ---------- */
 export async function getCategories() {
-  const supabase = createClient()
+  const supabase = await createClient()
   const { data, error } = await supabase
     .from('Category')
     .select('id, name')
@@ -24,7 +24,7 @@ export async function getCategories() {
 }
 
 export async function getSubcategories(categoryId: number) {
-  const supabase = createClient()
+  const supabase = await createClient()
 
   const { data, error } = await supabase
     .from('Subcategory')
@@ -123,6 +123,7 @@ export async function getProductsPaginated(params?: {
   subcategoryId?: number;
   minPrice?: number;
   maxPrice?: number;
+  searchTerm?: string;
 }) {
   const supabase = createClient()
 
@@ -137,6 +138,15 @@ export async function getProductsPaginated(params?: {
   if (params?.subcategoryId) query = query.eq('subcategoryid', params.subcategoryId)
   if (params?.minPrice) query = query.gte('price', params.minPrice)
   if (params?.maxPrice) query = query.lte('price', params.maxPrice)
+  if (params?.searchTerm) {
+    const term = params.searchTerm.trim()
+    if (term.length > 0) {
+      // search across common textual fields
+      const like = `%${term}%`
+      // Product table has "name" as primary text column
+      query = query.ilike('name', like)
+    }
+  }
 
   query = query.range(from, to)
 
@@ -189,6 +199,32 @@ export async function getProductsPaginated(params?: {
   }));
 
   return { items, total: count ?? 0 }
+}
+
+// quick search helper for autosuggest
+export async function searchProducts(term: string, limit: number = 5) {
+  const supabase = createClient()
+  const cleaned = term.trim()
+  if (!cleaned) return []
+
+  const like = `%${cleaned}%`
+  const { data, error } = await supabase
+    .from('Product')
+    .select('*')
+    .ilike('name', like)
+    .limit(limit)
+
+  if (error) {
+    console.error('Error searching products:', error?.message ?? error)
+    return []
+  }
+
+  return (data || []).map((p: any) => ({
+    id: p.id,
+    title: p.title ?? p.name ?? '',
+    price: p.price ?? 0,
+    imgs: p.imgs ?? p.images ?? undefined,
+  }))
 }
 
 
@@ -341,6 +377,140 @@ export async function getProductImages(productId?: number) {
 
   return urls
 }
+
+/* ---------- CART ---------- */
+export async function addToCart(productId: number, qty: number = 1) {
+  const supabase = await createClient()
+
+  // get logged-in user
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    throw new Error('User not authenticated')
+  }
+
+  // check if product already in cart
+  const { data: existing, error: fetchError } = await supabase
+    .from('Cart')
+    .select('id, quantity')
+    .eq('userid', user.id)
+    .eq('productid', productId)
+    .single()
+
+  if (fetchError && fetchError.code !== 'PGRST116') {
+    // PGRST116 = no rows found (safe to ignore)
+    throw fetchError
+  }
+
+  // if exists → update quantity
+  if (existing) {
+    const { error } = await supabase
+      .from('Cart')
+      .update({ quantity: existing.quantity + qty })
+      .eq('id', existing.id)
+
+    if (error) throw error
+    return
+  }
+
+  // else → insert new row
+  const { error } = await supabase.from('Cart').insert({
+    userid: user.id,
+    productid: productId,
+    quantity: qty,
+  })
+
+  if (error) throw error
+}
+export async function getCartItems() {
+  const supabase = await createClient()
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) return []
+
+  const { data, error } = await supabase
+    .from('Cart')
+    .select(`
+      id,
+      quantity,
+      Product (
+        id,
+        name,
+        price,
+        ProductImage (
+          imageurl
+        )
+      )
+    `)
+    .eq('userid', user.id)
+
+  if (error) {
+    console.error('Error fetching cart items:', error)
+    return []
+  }
+
+  // normalize for frontend
+  return (data || []).map((row: any) => ({
+    cartId: row.id,
+    quantity: row.quantity,
+    productId: row.Product.id,
+    title: row.Product.name,
+    price: row.Product.price,
+    image:
+      row.Product.ProductImage?.[0]?.imageurl ??
+      '/images/noimage.png',
+  }))
+}
+export async function removeFromCart(productId: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .delete()
+    .eq('userid', user.id)
+    .eq('productid', productId)
+}
+
+export async function removeFromCartById(cartId: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .delete()
+    .eq('id', cartId)
+}
+export async function updateCartQuantity(productId: number, quantity: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .update({ quantity })
+    .eq('userid', user.id)
+    .eq('productid', productId)
+}
+
+export async function updateCartQuantityById(cartId: number, quantity: number) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+
+  await supabase
+    .from('Cart')
+    .update({ quantity })
+    .eq('id', cartId)
+}
+
 
 /* ---------- USER SESSIONS ---------- */
 export async function getUserSessions(userId?: string) {
