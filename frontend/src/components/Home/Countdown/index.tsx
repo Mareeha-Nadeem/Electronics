@@ -36,10 +36,10 @@ const CounDown = () => {
             </span>
 
             <h2 className="font-bold text-dark text-xl lg:text-heading-4 xl:text-heading-3 mb-3">
-              Enhance Your Music Experience
+              Enhance Your Comfort
             </h2>
 
-            <p>The Havit H206d is a wired PC headphone.</p>
+            <p>Gree's Dual Inverter Air Conditioner</p>
 
             {/* <!-- Countdown timer --> */}
             <div
@@ -123,8 +123,8 @@ const CounDown = () => {
             src="/images/countdown/countdown-01.png"
             alt="product"
             className="hidden lg:block absolute right-4 xl:right-33 bottom-4 xl:bottom-10 -z-1"
-            width={411}
-            height={376}
+            width={800}
+            height={800}
           />
         </div>
       </div>
