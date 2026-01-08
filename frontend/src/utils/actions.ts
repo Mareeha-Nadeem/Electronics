@@ -2,11 +2,55 @@
 
 import { createClient } from '@/utils/supabase/client'
 
+const FALLBACK_IMAGE = "/images/noimage.png"
+
+async function hydrateProductImages(items: any[]) {
+  await Promise.all(items.map(async (it: any) => {
+    if (it?.imgs?.previews?.length) return
+
+    try {
+      const supabaseImages = await getProductImages(it.id)
+      if (supabaseImages.length > 0) {
+        const base = it.imgs ?? { thumbnails: [], previews: [] }
+        it.imgs = {
+          ...base,
+          previews: supabaseImages,
+          thumbnails: base.thumbnails?.length ? base.thumbnails : supabaseImages.slice(0, 2),
+        }
+      }
+    } catch (e) {
+      console.error('Error hydrating product images', it?.id, e)
+    }
+  }))
+
+  items.forEach((it: any) => {
+    if (!it?.imgs?.previews?.length) {
+      it.imgs = { thumbnails: [FALLBACK_IMAGE], previews: [FALLBACK_IMAGE] }
+    }
+  })
+}
+
 /* ---------- AUTH ---------- */
 export async function logout() {
   const supabase = await createClient()
   await supabase.auth.signOut()
   window.location.href = '/signin'
+}
+
+export async function getCurrentUser() {
+  const supabase = await createClient()
+  const { data: { user }, error } = await supabase.auth.getUser()
+  
+  if (error || !user) {
+    return null
+  }
+  
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+    created_at: user.created_at
+  }
 }
 
 /* ---------- CATEGORY ---------- */
@@ -85,32 +129,7 @@ export async function getProducts(filters?: {
     imgs: p.imgs ?? p.images ?? undefined,
   }))
 
-  // attach images from ProductImage / Supabase storage when available
-  // await Promise.all(items.map(async (it: any) => {
-  //   try {
-  //     const imgs = await getProductImages(it.id)
-  //     if (imgs && imgs.length > 0) {
-  //       // split into thumbnails and previews heuristically
-  //       it.imgs = it.imgs ?? { thumbnails: [], previews: [] }
-  //       it.imgs.previews = imgs
-  //       // thumbnails: try to use first N smaller variants if present, fallback to previews
-  //       it.imgs.thumbnails = imgs.slice(0, 2)
-  //     }
-  //   } catch (e) {
-  //     // ignore per-product image resolution errors
-  //     console.error('Error attaching images for product', it.id, e)
-  //   }
-  // }))
-
-  // fallback to static images
-  items.forEach((it: any) => {
-    if (!it.imgs || !it.imgs.previews || it.imgs.previews.length === 0) {
-      it.imgs = {
-        thumbnails: ["/images/noimage.png"],
-        previews: ["/images/noimage.png"]
-      }
-    }
-  })
+  await hydrateProductImages(items)
 
   return items
 }
@@ -163,28 +182,7 @@ export async function getProductsPaginated(params?: {
     imgs: p.imgs ?? p.images ?? undefined,
   }))
 
-  // attach images from ProductImage / Supabase storage when available
-  // await Promise.all(items.map(async (it: any) => {
-  //   try {
-  //     const imgs = await getProductImages(it.id)
-  //     if (imgs && imgs.length > 0) {
-  //       it.imgs = it.imgs ?? { thumbnails: [], previews: [] }
-  //       it.imgs.previews = imgs
-  //       it.imgs.thumbnails = imgs.slice(0, 2)
-  //     }
-  //   } catch (e) {
-  //     console.error('Error attaching images for product', it.id, e)
-  //   }
-  // }))
-  // fallback to static images if no images attached
-  items.forEach((it: any) => {
-    if (!it.imgs || !it.imgs.previews || it.imgs.previews.length === 0) {
-      it.imgs = {
-        thumbnails: ["/images/noimage.png"],
-        previews: ["/images/noimage.png"]
-      }
-    }
-  })
+  await hydrateProductImages(items)
 
   // attach ratings
   await Promise.all(items.map(async (it: any) => {
@@ -219,12 +217,16 @@ export async function searchProducts(term: string, limit: number = 5) {
     return []
   }
 
-  return (data || []).map((p: any) => ({
+  const items = (data || []).map((p: any) => ({
     id: p.id,
     title: p.title ?? p.name ?? '',
     price: p.price ?? 0,
     imgs: p.imgs ?? p.images ?? undefined,
   }))
+
+  await hydrateProductImages(items)
+
+  return items
 }
 
 
@@ -334,48 +336,55 @@ export async function getImagesByProductId(productid: number) {
 
 // fetch product image rows and return array of public URLs (prefers public URL from storage)
 export async function getProductImages(productId?: number) {
-  const supabase = createClient();
+  if (!productId) return []
 
-  // try possible column names for product id
-  let { data, error } = await supabase.from('ProductImage').select('*').eq('productid', productId).order('id', { ascending: true })
+  try {
+    const supabase = await createClient();
 
-  if ((data == null || data.length === 0) && productId != null) {
-    const res = await supabase.from('ProductImage').select('*').eq('product_id', productId).order('id', { ascending: true })
-    data = res.data
-    error = res.error
-  }
+    // try possible column names for product id
+    let { data, error } = await supabase.from('ProductImage').select('*').eq('productid', productId).order('id', { ascending: true })
 
-  if (error) {
-    console.error('Error fetching product images:', error)
+    if ((data == null || data.length === 0)) {
+      const res = await supabase.from('ProductImage').select('*').eq('product_id', productId).order('id', { ascending: true })
+      data = res.data
+      error = error ?? res.error
+    }
+
+    if (error) {
+      console.warn('Product images not available; falling back', { productId, error: error?.message ?? error })
+      return []
+    }
+
+    const bucket = process.env.NEXT_PUBLIC_SUPABASE_BUCKET ?? 'products'
+
+    const urls: string[] = []
+    for (const row of (data || [])) {
+      try {
+        // common column names
+        const candidates = [row.image_url, row.imageurl, row.url, row.path, row.filename, row.filepath, row.key]
+        const first = candidates.find((c) => typeof c === 'string' && c.length > 0)
+
+        if (!first) continue
+
+        if (/^https?:\/\//i.test(first)) {
+          urls.push(first)
+          continue
+        }
+
+        // treat as storage path and get public url
+        const publicRes = supabase.storage.from(bucket).getPublicUrl(first)
+        if (publicRes && publicRes.data && publicRes.data.publicUrl) urls.push(publicRes.data.publicUrl)
+        else urls.push(first)
+      } catch (e) {
+        console.error('Error resolving product image row to URL', row, e)
+      }
+    }
+
+    return urls
+  } catch (e) {
+    console.warn('Unexpected error fetching product images; using fallback', { productId, error: (e as any)?.message ?? e })
     return []
   }
-
-  const bucket = process.env.NEXT_PUBLIC_SUPABASE_BUCKET ?? 'products'
-
-  const urls: string[] = []
-  for (const row of (data || [])) {
-    try {
-      // common column names
-      const candidates = [row.image_url, row.url, row.path, row.filename, row.filepath, row.key]
-      const first = candidates.find((c) => typeof c === 'string' && c.length > 0)
-
-      if (!first) continue
-
-      if (/^https?:\/\//i.test(first)) {
-        urls.push(first)
-        continue
-      }
-
-      // treat as storage path and get public url
-      const publicRes = supabase.storage.from(bucket).getPublicUrl(first)
-      if (publicRes && publicRes.data && publicRes.data.publicUrl) urls.push(publicRes.data.publicUrl)
-      else urls.push(first)
-    } catch (e) {
-      console.error('Error resolving product image row to URL', row, e)
-    }
-  }
-
-  return urls
 }
 
 /* ---------- CART ---------- */
@@ -511,6 +520,83 @@ export async function updateCartQuantityById(cartId: number, quantity: number) {
     .eq('id', cartId)
 }
 
+export async function checkoutCart(totalAmount: number, paymentMethod: string = 'card') {
+  const supabase = await createClient()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  
+  if (!user || userError) {
+    throw new Error('User not authenticated')
+  }
+
+  try {
+    // Get all cart items for this user
+    const { data: cartItems, error: cartError } = await supabase
+      .from('Cart')
+      .select('id, productid, quantity')
+      .eq('userid', user.id)
+
+    if (cartError) throw new Error(`Failed to fetch cart items: ${cartError.message}`)
+    if (!cartItems || cartItems.length === 0) throw new Error('Cart is empty')
+
+    // Get product details for price at purchase
+    const productIds = cartItems.map(item => item.productid)
+    const { data: products, error: productsError } = await supabase
+      .from('Product')
+      .select('id, price')
+      .in('id', productIds)
+
+    if (productsError) throw new Error(`Failed to fetch products: ${productsError.message}`)
+
+    // Create order
+    const { data: order, error: orderError } = await supabase
+      .from('Order')
+      .insert({
+        userid: user.id,
+        totalamount: totalAmount,
+        paymentmethod: paymentMethod,
+        status: 'completed',
+        createdat: new Date().toISOString()
+      })
+      .select()
+      .single()
+
+    if (orderError) throw new Error(`Failed to create order: ${orderError.message}`)
+
+    // Create order items
+    const orderItems = cartItems.map(cartItem => {
+      const product = products.find(p => p.id === cartItem.productid)
+      return {
+        orderid: order.id,
+        productid: cartItem.productid,
+        priceatpurchase: product?.price || 0,
+        quantity: cartItem.quantity
+      }
+    })
+
+    const { error: orderItemsError } = await supabase
+      .from('OrderItem')
+      .insert(orderItems)
+
+    if (orderItemsError) throw new Error(`Failed to create order items: ${orderItemsError.message}`)
+
+    // Clear cart after successful order
+    const { error: deleteError } = await supabase
+      .from('Cart')
+      .delete()
+      .eq('userid', user.id)
+
+    if (deleteError) throw new Error(`Failed to clear cart: ${deleteError.message}`)
+
+    return {
+      success: true,
+      orderId: order.id,
+      message: 'Order created successfully'
+    }
+  } catch (error) {
+    console.error('Checkout error:', error)
+    throw error
+  }
+}
 
 /* ---------- USER SESSIONS ---------- */
 export async function getUserSessions(userId?: string) {

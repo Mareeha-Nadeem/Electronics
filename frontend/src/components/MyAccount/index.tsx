@@ -1,15 +1,37 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Breadcrumb from "../Common/Breadcrumb";
 import Image from "next/image";
 import AddressModal from "./AddressModal";
 import Orders from "../Orders";
-import { logout } from '@/utils/actions';
+import { logout, getCurrentUser } from '@/utils/actions';
 
-
+interface User {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+}
 
 const MyAccount = () => {
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const userData = await getCurrentUser();
+        setUser(userData);
+      } catch (error) {
+        console.error('Error fetching user:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUser();
+  }, []);
   const [addressModal, setAddressModal] = useState(false);
 
   const openAddressModal = () => {
@@ -31,20 +53,32 @@ const MyAccount = () => {
             <div className="xl:max-w-[370px] w-full bg-white rounded-xl shadow-1">
               <div className="flex xl:flex-col">
                 <div className="hidden lg:flex flex-wrap items-center gap-5 py-6 px-4 sm:px-7.5 xl:px-9 border-r xl:border-r-0 xl:border-b border-gray-3">
-                  <div className="max-w-[64px] w-full h-16 rounded-full overflow-hidden">
-                    <Image
-                      src="/images/users/user-04.jpg"
-                      alt="user"
-                      width={64}
-                      height={64}
-                    />
+                  <div className="max-w-[64px] w-full h-16 rounded-full overflow-hidden bg-blue flex items-center justify-center">
+                    {loading ? (
+                      <div className="w-16 h-16 flex items-center justify-center bg-gray-3">
+                        <span className="text-sm text-gray-1">...</span>
+                      </div>
+                    ) : user?.name ? (
+                      <span className="text-white font-bold text-lg">
+                        {user.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')
+                          .toUpperCase()
+                          .slice(0, 2)}
+                      </span>
+                    ) : (
+                      <span className="text-white font-bold text-lg">U</span>
+                    )}
                   </div>
 
                   <div>
                     <p className="font-medium text-dark mb-0.5">
-                      James Septimus
+                      {loading ? 'Loading...' : user?.name || 'User'}
                     </p>
-                    <p className="text-custom-xs">Member Since Sep 2020</p>
+                    <p className="text-custom-xs">
+                      {loading ? '...' : user?.email || ''}
+                    </p>
                   </div>
                 </div>
 
@@ -224,13 +258,13 @@ const MyAccount = () => {
               }`}
             >
               <p className="text-dark">
-                Hello Annie (not Annie?
-                <a
-                  href="#"
-                  className="text-red ease-out duration-200 hover:underline"
+                Hello {loading ? 'User' : user?.name || 'User'} (not {loading ? 'User' : user?.name || 'User'}?
+                <button
+                  onClick={() => logout()}
+                  className="text-red ease-out duration-200 hover:underline ml-1"
                 >
                   Log Out
-                </a>
+                </button>
                 )
               </p>
 

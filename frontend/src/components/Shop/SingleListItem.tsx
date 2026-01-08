@@ -21,6 +21,7 @@ const SingleListItem = ({ item }: { item: Product }) => {
   const [rating, setRating] = useState<number>(0)
   const [ratingCount, setRatingCount] = useState<number>(0)
   const [isAddingToCart, setIsAddingToCart] = useState(false)
+  const previewImage = item.imgs?.previews?.[0] || "/images/noimage.png"
 
   useEffect(() => {
     let mounted = true
@@ -82,8 +83,8 @@ const SingleListItem = ({ item }: { item: Product }) => {
       <div className="flex">
         <div className="shadow-list relative overflow-hidden flex items-center justify-center max-w-[270px] w-full sm:min-h-[270px] p-4">
           <Image
-            src={item.imgs?.previews?.[0] || "/images/products/product-6-bg-2.png"}
-            alt="star icon"
+            src={previewImage}
+            alt={item.title || "product"}
             width={15}
             height={15}
           />
